@@ -1,8 +1,8 @@
 /* GENERATED FILE — DO NOT EDIT
- * HA Tools Email Reports bundle v4.9.2
+ * HA Tools Email Reports bundle v4.9.5
  * ha-energy-email.js — MacSiem/ha-tools-email-reports/ha-energy-email.js v4.5.1 sha256:e0c46328584577871e891487d8cd327211b063c0e24bd49fab47de0c6977bad5
- * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.8.2 sha256:69f8a00b03e153880b7c5bd9cd1918687bbdbd29ab6f586d8b636689e3b3a5b3
- * ha-smart-reports.js — MacSiem/ha-smart-reports/ha-smart-reports.js v4.3.0 sha256:a4d6123cfe707313e405a5683b4661afba33465b9ce74662df70414efcadbcf9
+ * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.8.2 sha256:20a93907cf84cb5d9b24ee01061c2b9854e60c8aba41d41fa473fe8fd2ed1a1b
+ * ha-smart-reports.js — MacSiem/ha-smart-reports/ha-smart-reports.js v4.3.0 sha256:d393fbd455d2461ae5a1a38c8a22480573f74b4da6a958c821389bbc5378e612
  */
 /* HA Tools split — ha-energy-email compatibility shim v4.5.1 (2026-09-29) */
 (function() {
@@ -345,7 +345,8 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
     let done = false;
     const finish = (fn, value) => { if (done) return; done = true; clearTimeout(timer); cancellations.delete(cancel); fn(value); };
     const cancel = () => finish(reject, { code: 'stale_context' });
-    const timer = setTimeout(() => finish(reject, { code: 'request_timeout' }), timeoutMs);
+    const deadline = message.type === 'ha_tools_email/preview_energy_report' && message.cadence === 'monthly' ? 120000 : timeoutMs;
+    const timer = setTimeout(() => finish(reject, { code: 'request_timeout' }), deadline);
     cancellations.add(cancel);
     if (holder) holder.cancel = cancel;
     Promise.resolve().then(() => { if (!done && allowed()) return source.callWS(message); if (!done) throw { code: 'stale_context' }; }).then(value => finish(resolve, value), error => finish(reject, error));
@@ -482,11 +483,16 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
         const response = await request(source, message, token);
         if (epoch !== token.epoch || previewing !== token || !allowed()) return;
         if (message.format === 'mail') {
+          const rawPeriod = response?.period;
+          const from = rawPeriod?.from ?? (kind === 'energy_report' ? rawPeriod?.start : undefined);
+          const to = rawPeriod?.to ?? (kind === 'energy_report' ? rawPeriod?.end : undefined);
           if (!response || response.cadence !== message.cadence || typeof response.subject !== 'string' ||
             typeof response.body !== 'string' || typeof response.html !== 'string' || response.html.length > 2000000 ||
-            typeof response.period?.from !== 'string' || typeof response.period?.to !== 'string' ||
-            !Number.isFinite(Date.parse(response.period.from)) || !Number.isFinite(Date.parse(response.period.to)) ||
-            Date.parse(response.period.from) >= Date.parse(response.period.to) ||
+            typeof from !== 'string' || typeof to !== 'string' ||
+            !Number.isFinite(Date.parse(from)) || !Number.isFinite(Date.parse(to)) ||
+            Date.parse(from) >= Date.parse(to) ||
+            (rawPeriod.from != null && rawPeriod.start != null && Date.parse(rawPeriod.from) !== Date.parse(rawPeriod.start)) ||
+            (rawPeriod.to != null && rawPeriod.end != null && Date.parse(rawPeriod.to) !== Date.parse(rawPeriod.end)) ||
             response.period.semantics !== (message.period_mode === 'calendar' ? 'previous_completed_calendar_period' :
               kind === 'log_digest' ? 'rolling_retained_last_observed' : 'rolling_completed_hours') ||
             typeof response.source !== 'object' || response.source === null ||
@@ -494,7 +500,7 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
             typeof response.source.complete !== 'boolean' ||
             typeof response.generated_at !== 'string' || !Number.isFinite(Date.parse(response.generated_at))) throw { code: 'invalid_response' };
           preview = { cadence: response.cadence, subject: response.subject, body: response.body, html: response.html,
-            period: { ...response.period }, source: { ...response.source }, generated_at: response.generated_at,
+            period: { ...response.period, from, to }, source: { ...response.source }, generated_at: response.generated_at,
             effective_timezone: response.effective_timezone };
           previewStatus = { state: response.source.status === 'no_data' ? 'no_data' : response.source.complete === false ? 'partial' : 'success', reason: 'loaded' }; return;
         }
@@ -511,13 +517,19 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
           response.source?.name !== 'system_log' || response.source.count_semantics !== 'retained_aggregates' ||
           typeof response.source.complete !== 'boolean' || !Number.isInteger(response.source.retained_entries) ||
           response.source.retained_entries < 0) throw { code: 'invalid_response' };
+        const c = response.source.coverage;
+        const storedCoverage = c && typeof c === 'object' && !Array.isArray(c) &&
+          typeof c.complete === 'boolean' && c.complete === response.source.complete &&
+          Number.isFinite(c.covered_seconds) && c.covered_seconds >= 0 &&
+          Number.isFinite(c.requested_seconds) && c.requested_seconds > 0 && c.covered_seconds <= c.requested_seconds
+          ? { complete: c.complete, covered_seconds: c.covered_seconds, requested_seconds: c.requested_seconds } : null;
         preview = { cadence: response.cadence, total: response.total,
           unique_problems: Number.isInteger(response.unique_problems) && response.unique_problems >= 0 ? response.unique_problems : null,
           counts_complete: response.counts_complete === true,
           period: { from: response.period.from, to: response.period.to, semantics: response.period.semantics },
           effective_timezone: response.effective_timezone,
-          source: { name: response.source.name, complete: response.source.complete, count_semantics: response.source.count_semantics, retained_entries: response.source.retained_entries } };
-        previewStatus = { state: response.source.complete ? (response.source.retained_entries ? 'success' : 'no_data') : 'partial', reason: 'loaded' };
+          source: { name: response.source.name, complete: response.source.complete, count_semantics: response.source.count_semantics, retained_entries: response.source.retained_entries, coverage: storedCoverage } };
+        previewStatus = { state: response.source.complete ? (storedCoverage || response.source.retained_entries ? 'success' : 'no_data') : 'partial', reason: 'loaded' };
       } catch (error) {
         if (epoch !== token.epoch || previewing !== token || !allowed()) return;
         preview = null; previewStatus = { state: 'not_checked', reason: error?.code === 'mail_upgrade_required' ? 'mail_upgrade_required' : unavailable(error) ? 'unavailable' : error?.code === 'request_timeout' ? 'read_timeout' : 'read_failed' };
@@ -2327,7 +2339,7 @@ class HALogEmail extends HTMLElement {
     const preview = p?.html !== undefined ? this._renderMailFrame(p, 'schedule-mail-frame') : p ? `<section class="schedule-preview"><h4>${tr('Podgląd serwerowy', 'Server preview')} — ${_esc(cadence(p.cadence))}</h4>${state(m.previewStatus)}
       ${createUiV3({ language: this._lang }).sourceSummary([
         p.source.name, (pl ? 'Zakres: ' : 'Range: ') + (this._formatUi().pointLabel(p.period.from) || p.period.from) + ' — ' + (this._formatUi().pointLabel(p.period.to) || p.period.to),
-        p.source.complete === false ? (pl ? 'Pokrycie: częściowe dane' : 'Coverage: partial data') : (pl ? 'Pokrycie: kompletność nieustalona' : 'Coverage: completeness unknown')
+        p.source.coverage && p.source.complete ? (pl ? 'Pokrycie: pełny okres' : 'Coverage: complete period') : p.source.complete === false ? (pl ? 'Pokrycie: częściowe dane' : 'Coverage: partial data') : (pl ? 'Pokrycie: kompletność nieustalona' : 'Coverage: completeness unknown')
       ], _esc)}
       ${p.unique_problems == null || p.total == null || p.source.retained_entries == null ? `<p role="status">${tr('Brak danych dla części liczników zachowanych wpisów; nie oznacza to zera.', 'No data for some retained-entry counts; this does not mean zero.')}</p>` : ''}
       <details data-log-disclosure-key="summary-preview"><summary>${tr('Źródło, zakres i ograniczenia', 'Source, range and limitations')}</summary>
@@ -2337,7 +2349,7 @@ class HALogEmail extends HTMLElement {
       <dt>${tr('Źródło / metoda zliczania', 'Source / count semantics')}</dt><dd>${_esc(p.source.name)} / ${tr('zachowane agregaty Home Assistant', 'retained Home Assistant aggregates')}</dd>
       <dt>${tr('Zachowane wpisy / różne problemy / wystąpienia (HA)', 'Retained entries / unique problems / occurrences (HA)')}</dt><dd>${_esc(p.source.retained_entries)} / ${_esc(p.unique_problems ?? tr('Brak danych', 'No data'))} / ${_esc(p.total ?? tr('Brak danych', 'No data'))}</dd></dl>
       <p>${_esc(p.period.from)} / ${_esc(p.period.to)}</p>
-      <p>${tr('Zachowane agregaty ostatniej obserwacji, nie pełna historia zdarzeń. Liczniki mogą obejmować całe życie wpisu; brakujące znaczniki czasu ograniczają kompletność. Nie wysyła emaila i nie zapisuje historii ani digestu.', 'Retained last-observed aggregates, not full event history. Counts may cover the lifetime of an entry; missing timestamps limit completeness. This does not send email or write history or a digest.')}</p></details></section>` :
+      <p>${p.source.coverage ? tr('Liczby dotyczą zapisanych godzinowych agregatów. Pokrycie dotyczy obserwacji okresu; podgląd nie wysyła emaila.', 'Counts describe stored hourly aggregates. Coverage describes observation of the period; preview does not send email.') : tr('Zachowane agregaty ostatniej obserwacji, nie pełna historia zdarzeń. Liczniki mogą obejmować całe życie wpisu; brakujące znaczniki czasu ograniczają kompletność. Nie wysyła emaila i nie zapisuje historii ani digestu.', 'Retained last-observed aggregates, not full event history. Counts may cover the lifetime of an entry; missing timestamps limit completeness. This does not send email or write history or a digest.')}</p></details></section>` :
       m.previewStatus.reason !== 'initial' ? `<section class="schedule-preview">${state(m.previewStatus)}<p>${_esc(reason[m.previewStatus.reason] || reason.read_failed)}</p></section>` : '';
     const legacy = ['daily', 'weekly'].map(c => {
       const id = 'automation.ha_tools_log_email_' + c, entity = this._hass?.states?.[id], value = entity?.state;
@@ -5746,6 +5758,12 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
   // Paired/common measurements may be useful in Comparison, but are a different total.
   const kpiComparison = (snapshot,data=false) => {
     const kind=snapshot.context?.comparison_kind || 'previous', c=snapshot.comparisons?.[kind];
+    if (comparisons[kind] && c?.status==='ready' && c.reason==null && c.comparison_scope==='common_measurements' &&
+        valid(c.current_kwh) && valid(c.baseline_kwh) && valid(c.delta_kwh) && markerSeries(snapshot,kind).reconciles) {
+      const direction=compare(c.delta_kwh,'0'), text=direction<0?t('Decrease','Spadek'):direction>0?t('Increase','Wzrost'):t('No change','Bez zmian');
+      const energy=value=>data?quantity(value):briefEnergy(value);
+      return `${comparisons[kind]} · ${t('Matched readings','Wspólne odczyty')}: ${energy(c.current_kwh)} / ${energy(c.baseline_kwh)} · ${text} ${data?quantity(c.delta_kwh,'kWh',true):briefEnergy(c.delta_kwh,true)}${valid(c.percent)?' · '+(data?quantity(c.percent,'%',true):briefNumber(c.percent,0,0,true)+'%'):''}`;
+    }
     if (!comparisons[kind] || c?.status!=='ready' || c.reason!=null || c.comparison_scope!=='calendar_totals' ||
         snapshot.coverage?.complete!==true || snapshot.totals?.measurement_complete!==true ||
         !valid(c.current_kwh) || !valid(snapshot.totals.kwh) || compare(c.current_kwh,snapshot.totals.kwh)!==0 || !valid(c.delta_kwh))
@@ -5763,11 +5781,11 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
     return ui.clock(peak.start,ui.timeZone!==snapshot.period?.timezone || repeated);
   };
   const tiles = (snapshot, overview=false, data=false) => {
-    const total=snapshot.totals || {}, supplied=overview&&Object.hasOwn(snapshot,'period_summary'), native=nativeComplete(snapshot);
+    const known=snapshot.coverage?.complete!==true&&snapshot.known_totals&&typeof snapshot.known_totals==='object'?snapshot.known_totals:null;
+    const total=known || snapshot.totals || {}, supplied=overview&&Object.hasOwn(snapshot,'period_summary'), native=known?null:nativeComplete(snapshot);
     const base=[
-      [t('Consumption','Zużycie'),data?quantity(total.kwh):briefEnergy(total.kwh)], [native?nativeCostLabel():t('Cost','Koszt'),native?nativeMoney(native):data?money(total.total_cost,total.currency):briefMoney(total.total_cost,total.currency)],
-      native ? [t('Source','Źródło'),'Home Assistant Energy'] : [t('Effective price','Cena efektywna'),(data?money(total.effective_price,total.currency):briefRate(total.effective_price,total.currency)) + (valid(total.effective_price) ? '/kWh' : '')],
-      [t('Measurement coverage','Pokrycie pomiarów'),coverage(snapshot.coverage)]
+      [known?t('Known source readings','Znane odczyty źródeł'):t('Consumption','Zużycie'),data?quantity(total.kwh):briefEnergy(total.kwh)], [native?nativeCostLabel():known?t('Known readings cost','Koszt znanych odczytów'):t('Cost','Koszt'),native?nativeMoney(native):data?money(known?total.usage_cost:total.total_cost,total.currency):briefMoney(known?total.usage_cost:total.total_cost,total.currency)],
+      native ? [t('Source','Źródło'),'Home Assistant Energy'] : [t('Effective price','Cena efektywna'),(data?money(total.effective_price,total.currency):briefRate(total.effective_price,total.currency)) + (valid(total.effective_price) ? '/kWh' : '')]
     ];
     if(!supplied)return `<div class="analysis-tiles">${base.map(([label,value],index)=>`<div class="analysis-tile ${index<2?'analysis-tile-primary':'analysis-tile-secondary'}"><span>${esc(label)}</span><strong>${esc(value)}</strong>${index===0?`<span data-analysis-kpi-comparison>${esc(kpiComparison(snapshot,data))}</span>`:''}</div>`).join('')}</div>`;
     const frame=periodWindow(snapshot),share=shareProof(snapshot,frame),peak=peakProof(snapshot,frame);
@@ -6045,7 +6063,9 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
     return {groupReady,markup:`<p class="analysis-flow-heading">${esc(snapshot.groups?.energy_domain==='grid_import'?t('Grid import','Import z sieci'):t('Measured energy','Zmierzona energia'))} · ${esc(briefEnergy(total))}</p>${diagram}<div class="analysis-mobile-composition"><h4>${esc(t('From','Skąd'))}</h4>${bar('source',sources,!!source)}${source?legend(sources):`<p>${esc(t('Tariff-zone breakdown unavailable','Brak rozbicia stref taryfy'))}</p>`}<h4>${esc(t('To','Dokąd'))}</h4>${bar('destination',destinations,groupReady)}</div>${groupReady&&source?`<details data-analysis-flow-details><summary>${esc(t('How to read the flow','Jak czytać przepływ'))}</summary>`:''}<p class="analysis-note" data-analysis-flow-note>${esc(note)}</p>${groupReady&&source?'</details>':''}`};
   };
   const chart = (snapshot, options) => {
-    const bins=snapshot.chart?.bins || [],currency=snapshot.totals?.currency;
+    const bins=snapshot.chart?.bins || [],currency=snapshot.known_totals?.currency || snapshot.totals?.currency;
+    const knownBins=Array.isArray(snapshot.known_chart?.bins)?snapshot.known_chart.bins:[];
+    const knownByFrame=new Map(); for(const row of knownBins){const key=bounds(row.start,row.end)?.key;if(key)knownByFrame.set(key,knownByFrame.has(key)?null:row);}
     const allowed=snapshot.period?.kind==='day'?['previous','same_weekday','mean7']:['previous','year_ago'];
     const requested=options.comparison||snapshot.context?.comparison_kind,kind=allowed.includes(requested)?requested:'previous';
     const series=markerSeries(snapshot,kind);
@@ -6053,8 +6073,9 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
     const axisLabels=new Map(axisTicks.map(tick=>[tick.index,tick.label]));
     const majorTicks=new Set([axisTicks[0]?.index,axisTicks[Math.floor((axisTicks.length-1)/2)]?.index,axisTicks.at(-1)?.index].filter(index=>index!==undefined));
     const points=bins.map((row,index)=>{
-      const key=bounds(row.start,row.end)?.key,marker=series.markers.get(key);
-      return {row,index,marker,label:ui.pointLabel(row.start)||unknown(),current:series.common?marker?.current??null:marker?.current??row.kwh,visualCurrent:marker?.current??row.kwh};
+      const key=bounds(row.start,row.end)?.key,marker=series.markers.get(key),known=knownByFrame.get(key);
+      const shown=known&&valid(known.kwh)?known.kwh:known&&valid(known.recorded_kwh)?known.recorded_kwh:row.kwh;
+      return {row,index,marker,known,label:ui.pointLabel(row.start)||unknown(),current:series.common?marker?.current??null:marker?.current??shown,visualCurrent:marker?.current??shown};
     });
     const max=maximum(points.flatMap(p=>[p.visualCurrent,p.marker?.baseline]));
     const rangeMarkup=marker=>marker?marker.ranges.map(p=>`<span data-analysis-baseline-range>${esc(intervalText(p))}</span>`).join('<br>'):esc(unknown());
@@ -6088,7 +6109,7 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
     const groupCurrency=typeof groups?.currency==='string'&&/^[A-Z]{3}$/.test(groups.currency)&&
       groups.currency===snapshot.totals?.currency&&['gross','net'].includes(groups.price_basis)&&groups.price_basis===snapshot.totals?.price_basis?groups.currency:null;
     const groupMoney=(value,brief=false)=>groupCurrency?(brief?briefMoney(value,groupCurrency):money(value,groupCurrency)):unknown();
-    const details=table(t('Group measurements and usage costs','Pomiary grup i koszty zużycia'),[t('Group','Grupa'),'kWh',t('Usage cost','Koszt zużycia'),t('Coverage','Pokrycie')],rows.map(({label,row})=>[esc(label),esc(quantity(row.kwh)),esc(groupMoney(row.usage_cost)),esc(coverage(row.coverage))]))+
+    const details=table(t('Group measurements and usage costs','Pomiary grup i koszty zużycia'),[t('Group','Grupa'),'kWh',t('Usage cost','Koszt zużycia')],rows.map(({label,row})=>[esc(label),esc(quantity(row.kwh)),esc(groupMoney(row.usage_cost))]))+
       `<p class="analysis-note">${esc(t('Assignments follow the current Home Assistant registry. No room and unmeasured energy are separate. Group costs exclude household fixed fees.','Przypisania pochodzą z aktualnego rejestru Home Assistant. Bez pokoju i Niezmierzone są osobnymi pozycjami. Koszty grup nie obejmują opłat stałych gospodarstwa.'))}</p>`;
     return `<section data-analysis-groups><h3>${esc(t('Energy flow — from and to','Przepływ energii — skąd i dokąd'))}</h3>${options.view==='data'?'':flow.markup}<div${options.view==='data'?'':' class="analysis-group-summary"'}><div><h4>${esc(t('Selected groups · share of household energy','Wybrane grupy · udział energii gospodarstwa'))}</h4>
       <ol class="analysis-ranking" data-analysis-ranking>${rows.map(({id,label,row})=>`<li data-analysis-rank-id="${esc(id)}" class="${id==='unmeasured'?'analysis-unmeasured':''}"><div><strong><i class="analysis-flow-swatch ${id==='unmeasured'?'analysis-hatched':'rank-'+(colors.get(id)??4)}" aria-hidden="true"></i>${esc(label)}</strong><span>${esc(options.view==='data'?quantity(row.kwh):briefEnergy(row.kwh))} · <span data-analysis-rank-share>${esc(flow.groupReady?(options.view==='data'?percentage(shareGeometry(row.kwh,snapshot.totals?.kwh)):briefPercent(shareGeometry(row.kwh,snapshot.totals?.kwh))):unknown())}</span> · ${esc(groupMoney(row.usage_cost,options.view!=='data'))}</span></div><div class="analysis-track" aria-hidden="true"><span class="analysis-rank rank-${colors.get(id)??4}" style="width:${width(row.kwh,max)}%"></span></div></li>`).join('')}</ol>
@@ -6107,7 +6128,7 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
     rule.priority == null ? '' : `${t('priority','priorytet')} ${number(rule.priority)}`
   ].filter(Boolean).join(' · ');
   const ratesView = (snapshot,options={}) => {
-    const total=snapshot.totals || {}, groups=snapshot.groups || {}, data=options.view==='data';
+    const total=snapshot.coverage?.complete!==true&&snapshot.known_totals&&typeof snapshot.known_totals==='object'?snapshot.known_totals:(snapshot.totals || {}), groups=snapshot.groups || {}, data=options.view==='data';
     const summaryMoney=(value,currency,signed=false)=>data?money(value,currency,signed):briefMoney(value,currency,signed);
     const summaryRate=(value,currency)=>data?money(value,currency):briefRate(value,currency);
     const summaryEnergy=value=>data?quantity(value):briefEnergy(value);
@@ -6119,7 +6140,9 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
     // producer values passed directly to the shared formatter, never added here.
     const costReady=currencyKnown&&total.measurement_complete===true&&total.pricing_complete===true&&total.components_complete===true&&
       positive(total.total_cost)&&componentKeys.every(key=>positive(total[key])&&compare(total[key],total.total_cost)<=0);
-    const componentLegend=componentKeys.map(key=>`<li><span class="analysis-rate76-swatch analysis-rate76-${key}" aria-hidden="true"></span><span>${esc(costLabels[key])}: <strong>${esc(summaryMoney(total[key],total.currency))}</strong></span></li>`).join('');
+    const knownScope=total===snapshot.known_totals;
+    const scopedCostLabels=knownScope?{...costLabels,total_cost:t('Known readings with fixed fees','Znane odczyty z opłatami stałymi')}:costLabels;
+    const componentLegend=componentKeys.map(key=>`<li><span class="analysis-rate76-swatch analysis-rate76-${key}" aria-hidden="true"></span><span>${esc(scopedCostLabels[key])}: <strong>${esc(summaryMoney(total[key],total.currency))}</strong></span></li>`).join('');
     const costGraphic=!data&&costReady?`<div class="analysis-rate76-track" aria-hidden="true">${componentKeys.map(key=>`<span class="analysis-rate76-${key}" data-analysis-rate76-bar style="width:${width(total[key],Number(total.total_cost))}%" title="${esc(costLabels[key]+': '+summaryMoney(total[key],total.currency))}"></span>`).join('')}</div>`:'';
     const visibleRates=(snapshot.rates || []).map(rate=>{
       const profile=rate.profile || {},zones=profile.zones || [],legacy=rate.rate_semantics==='legacy_combined';
@@ -6174,15 +6197,15 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
     const groupCurrency=currencyKnown&&groups.currency===total.currency&&groups.price_basis===total.price_basis;
     const groupMax=maximum(groupRows.filter(({row})=>positive(row.usage_cost)).map(({row})=>row.usage_cost));
     const groupTitle=level==='devices'?t('Cost by device','Koszt według urządzeń'):level==='floors'?t('Cost by floor','Koszt według pięter'):t('Cost by room','Koszt według pokoi');
-    const ranked=groupRows.map(({id,label,row})=>`<li data-analysis-rate76-group="${esc(id)}"${id==='unmeasured'?' class="analysis-rate76-unmeasured"':''}><div class="analysis-rate76-rank-value"><strong>${esc(label)}</strong><strong>${esc(summaryMoney(row.usage_cost,groups.currency))}</strong></div>${!data&&groupCurrency&&row.measurement_complete===true&&positive(row.usage_cost)?`<div class="analysis-rate76-track" aria-hidden="true"><span data-analysis-rate76-bar style="background:${zoneColor('group-'+level,id)};width:${width(row.usage_cost,groupMax)}%"></span></div>`:''}<p class="analysis-rate76-meta">${esc(data?quantity(row.kwh):briefEnergy(row.kwh))} · ${esc(coverage(row.coverage))}</p></li>`).join('');
+    const ranked=groupRows.map(({id,label,row})=>`<li data-analysis-rate76-group="${esc(id)}"${id==='unmeasured'?' class="analysis-rate76-unmeasured"':''}><div class="analysis-rate76-rank-value"><strong>${esc(label)}</strong><strong>${esc(summaryMoney(row.usage_cost,groups.currency))}</strong></div>${!data&&groupCurrency&&row.measurement_complete===true&&positive(row.usage_cost)?`<div class="analysis-rate76-track" aria-hidden="true"><span data-analysis-rate76-bar style="background:${zoneColor('group-'+level,id)};width:${width(row.usage_cost,groupMax)}%"></span></div>`:''}<p class="analysis-rate76-meta">${esc(data?quantity(row.kwh):briefEnergy(row.kwh))}</p></li>`).join('');
     const groupValues=table(t('Group measurements and usage costs','Pomiary grup i koszty zużycia'),[t('Group','Grupa'),'kWh',t('Usage cost','Koszt zużycia')],groupRows.map(({label,row})=>[esc(label),esc(quantity(row.kwh)),esc(money(row.usage_cost,groups.currency))]));
     const alternativeRows=(snapshot.alternatives || []).filter(row=>row.tariff_id!==snapshot.active_tariff_id);
     const comparable=row=>row.comparable===true&&currencyKnown&&row.currency===total.currency&&row.price_basis===total.price_basis;
     const alternatives=alternativeRows.map(row=>[esc(row.tariff_name || t('Unnamed tariff','Taryfa bez nazwy')),esc(quantity(row.kwh)),esc(money(row.total_cost,row.currency)),esc(comparable(row)?money(row.delta_cost,row.currency,true):unknown())]);
-    const costTable=table(t('Household cost for selected period','Koszt gospodarstwa za wybrany okres'),[t('Component','Składnik'),t('Cost','Koszt')],Object.entries(costLabels).map(([key,label])=>[esc(label),esc(money(total[key],total.currency))]),'data-analysis-cost-components class="analysis-rate76-table"');
+    const costTable=table(knownScope?t('Cost of known readings','Koszt znanych odczytów'):t('Household cost for selected period','Koszt gospodarstwa za wybrany okres'),[t('Component','Składnik'),t('Cost','Koszt')],(knownScope?[...Object.entries(scopedCostLabels).filter(([key])=>key!=='total_cost'),['usage_cost',t('Known readings cost','Koszt znanych odczytów')],['total_cost',scopedCostLabels.total_cost]]:Object.entries(scopedCostLabels)).map(([key,label])=>[esc(label),esc(money(total[key],total.currency))]),'data-analysis-cost-components class="analysis-rate76-table"');
     return `<section class="analysis-rate76" data-analysis-rates><div class="analysis-rate76-heading"><h3>${esc(t('Rates and costs','Stawki i koszty'))}</h3><div class="analysis-switch">${button('view','chart',t('Chart','Wykres'),!data)}${button('view','data',t('Data','Dane'),data)}</div></div>
       <div class="analysis-rate76-current" data-analysis-rate76-current>${visibleRates || `<p>${esc(unknown())}</p>`}</div>
-      <div class="analysis-rate76-layout"><div><section class="analysis-rate76-card" data-analysis-rate76-cost><h4>${esc(t('Household cost for selected period','Koszt gospodarstwa za wybrany okres'))}</h4><p><strong>${esc(summaryMoney(total.total_cost,total.currency))}</strong> · ${esc(t('Effective price','Cena efektywna'))}: ${esc(summaryRate(total.effective_price,total.currency))}${valid(total.effective_price)?'/kWh':''}</p>
+      <div class="analysis-rate76-layout"><div><section class="analysis-rate76-card" data-analysis-rate76-cost><h4>${esc(knownScope?scopedCostLabels.total_cost:t('Household cost for selected period','Koszt gospodarstwa za wybrany okres'))}</h4><p><strong>${esc(summaryMoney(total.total_cost,total.currency))}</strong> · ${esc(t('Effective price','Cena efektywna'))}: ${esc(summaryRate(total.effective_price,total.currency))}${valid(total.effective_price)?'/kWh':''}</p>
         ${costGraphic}<ul class="analysis-rate76-legend">${componentLegend}</ul>
         ${!costReady?`<p class="analysis-rate76-meta">${esc(t('A complete positive cost breakdown is unavailable. Available amounts retain their signs.','Pełne dodatnie rozbicie kosztu jest niedostępne. Dostępne kwoty zachowują swój znak.'))}</p>`:compare(total.total_cost,'0')===0?`<p class="analysis-rate76-meta">${esc(t('Zero cost','Koszt zerowy'))}</p>`:''}
         ${data?costTable:`<details class="analysis-rate76-history"><summary>${esc(t('Exact cost components','Dokładne składniki kosztu'))}</summary>${costTable}</details>`}
@@ -6206,13 +6229,12 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
         [esc(t('Energy','Energia')),esc(quantity(comparison.current_kwh)),esc(quantity(comparison.baseline_kwh)),esc(ready ? quantity(comparison.delta_kwh,'kWh',true) : unknown())],
         [esc(t('Percentage change','Zmiana procentowa')),'','',esc(ready ? quantity(comparison.percent,'%',true) : unknown())],
         [esc(t('Usage cost without fixed fees','Koszt zużycia bez opłat stałych')),esc(money(costs.current?.usage_cost,currency)),esc(money(costs.baseline?.usage_cost,baselineCurrency)),esc(costs.status === 'ready' ? money(costs.delta_cost,currency,true) : unknown())],
-        [esc(t('Household total cost','Całkowity koszt gospodarstwa')),esc(money(costs.current?.total_cost,currency)),esc(money(costs.baseline?.total_cost,baselineCurrency)),esc(costs.status === 'ready' ? money(costs.delta_total_cost,currency,true) : unknown())],
-        [esc(t('Coverage','Pokrycie')),esc(coverage(comparison.coverage?.current)),esc(comparison.coverage?.baseline != null ? coverage(comparison.coverage.baseline) : (comparison.coverage?.baselines || []).map(coverage).join(' · ') || unknown()),'']
+        [esc(t('Household total cost','Całkowity koszt gospodarstwa')),esc(money(costs.current?.total_cost,currency)),esc(money(costs.baseline?.total_cost,baselineCurrency)),esc(costs.status === 'ready' ? money(costs.delta_total_cost,currency,true) : unknown())]
       ])}
       ${(comparison.baseline_periods||[]).length?`${options.view==='data'?'':`<details data-analysis-baseline-period-details><summary>${esc(t('Comparison dates','Daty porównania'))}</summary>`}${(comparison.baseline_periods||[]).map(period=>`<p>${esc(t('Baseline period','Okres odniesienia'))}: ${esc(range(period))}</p>`).join('')}${options.view==='data'?'':'</details>'}`:''}
       <section data-analysis-comparison-groups><h4>${esc(t('Change by group','Zmiana według grup'))}</h4>
       ${options.view === 'data' ? '' : `<ul class="analysis-deltas">${rows.map(({id,label,row})=>`<li class="${id === 'unmeasured' ? 'analysis-unmeasured' : ''}"><div>${esc(label)} <strong>${esc(signedValue(row))}</strong></div><div class="analysis-delta-track" aria-hidden="true"><span class="${String(row.delta_kwh).startsWith('-') ? 'analysis-decrease' : 'analysis-increase'}" style="width:${width(row.status === 'ready' ? row.delta_kwh : null,max)/2}%"></span></div></li>`).join('')}</ul>`}
-      ${options.view==='data'?'':`<details data-analysis-comparison-details><summary>${esc(t('Group comparison values','Wartości porównania grup'))}</summary>`}${table(t('Group comparison · server deltas','Porównanie grup · różnice z serwera'),[t('Group','Grupa'),t('Energy delta','Różnica energii'),t('Usage cost delta','Różnica kosztu zużycia'),t('Change','Zmiana'),t('Current coverage','Pokrycie bieżące'),t('Baseline coverage','Pokrycie odniesienia')],rows.map(({label,row})=>[esc(label),esc(signedValue(row)),esc(row.status === 'ready' ? money(row.delta_usage_cost,groups.currency,true) : unknown()),esc(row.status === 'ready' ? quantity(row.percent,'%',true) : unknown()),esc(coverage(row.coverage?.current)),esc(row.coverage?.baseline != null ? coverage(row.coverage.baseline) : (row.coverage?.baselines || []).map(coverage).join(' · ') || unknown())]))}
+      ${options.view==='data'?'':`<details data-analysis-comparison-details><summary>${esc(t('Group comparison values','Wartości porównania grup'))}</summary>`}${table(t('Group comparison · server deltas','Porównanie grup · różnice z serwera'),[t('Group','Grupa'),t('Energy delta','Różnica energii'),t('Usage cost delta','Różnica kosztu zużycia'),t('Change','Zmiana')],rows.map(({label,row})=>[esc(label),esc(signedValue(row)),esc(row.status === 'ready' ? money(row.delta_usage_cost,groups.currency,true) : unknown()),esc(row.status === 'ready' ? quantity(row.percent,'%',true) : unknown())]))}
       <p class="analysis-note">${esc(t('Group coverage and calendar masks may differ from household coverage. Unknown deltas are not zero.','Pokrycie i maski kalendarzowe grup mogą różnić się od pokrycia gospodarstwa. Nieznana różnica nie oznacza zera.'))}</p>${options.view==='data'?'':'</details>'}</section></section>`;
   };
   const markup = (snapshot, options = {}) => {
@@ -6228,9 +6250,20 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
       <details data-analysis-calendar-options><summary>${esc(t('Date and comparison','Data i porównanie'))}</summary><div class="analysis-calendar-fields">
       <label>${esc(t('Calendar date','Data kalendarzowa'))}<input type="date" data-analysis-action="anchor" data-analysis-value="${esc(anchor)}" value="${esc(anchor)}"></label>
       ${select('comparison',t('Compare with','Porównaj z'),allowed.map(key=>[key,comparisons[key]]),kind)}</div></details></div>`;
-    return `<div class="energy-analysis-v53"><div class="analysis-period-controls"><div class="analysis-switch" role="group" aria-label="${esc(t('Period','Okres'))}">${periods.map(([value,label])=>button('period',value,label,period.kind===value)).join('')}</div><p class="analysis-period">${esc(range(period))} · ${esc(ui.timeZone)} · ${esc(coverage(snapshot.coverage))}</p></div>
+    const c=snapshot.coverage, missing=Number.isFinite(c?.expected_source_seconds)&&Number.isFinite(c?.measured_source_seconds)&&c.expected_source_seconds>c.measured_source_seconds&&c.measured_source_seconds>=0;
+    const balanceIssues=(snapshot.groups?.issues||[]).filter(issue=>['consumption_exceeds_grid_import','children_exceed_parent'].includes(issue?.reason));
+    const diagnostics = [];
+    if (missing) diagnostics.push(t('Missing measurement time','Brakujący czas pomiarów') + ': ' +
+      number(c.measured_source_seconds/3600) + ' / ' + number(c.expected_source_seconds/3600) + ' ' +
+      t('source hours measured / expected','godzin źródeł zmierzonych / oczekiwanych'));
+    if (snapshot.configuration_facts?.grid_missing===true) diagnostics.push(t('No grid import meter is configured.','Nie skonfigurowano licznika importu z sieci.'));
+    if (snapshot.configuration_facts?.grid_is_devices===true) diagnostics.push(t('The same sources are configured for grid import and devices.','Te same źródła skonfigurowano dla importu z sieci i urządzeń.'));
+    if (balanceIssues.some(i=>i.reason==='consumption_exceeds_grid_import')) diagnostics.push(t('Device consumption exceeds grid import.','Zużycie urządzeń przekracza import z sieci.'));
+    if (balanceIssues.some(i=>i.reason==='children_exceed_parent')) diagnostics.push(t('Child device consumption exceeds its parent.','Zużycie urządzeń podrzędnych przekracza zużycie urządzenia nadrzędnego.'));
+    const diagnostic = diagnostics.length ? `<details data-analysis-diagnostics><summary>${esc(t('Data details','Szczegóły danych'))}</summary>${diagnostics.map(line=>`<p>${esc(line)}</p>`).join('')}</details>` : '';
+    return `<div class="energy-analysis-v53"><div class="analysis-period-controls"><div class="analysis-switch" role="group" aria-label="${esc(t('Period','Okres'))}">${periods.map(([value,label])=>button('period',value,label,period.kind===value)).join('')}</div><p class="analysis-period">${esc(range(period))} · ${esc(ui.timeZone)}</p></div>
       ${section==='overview'?tiles(snapshot,true,options.view==='data')+nativeDetails(snapshot):''}${section==='rates'?filters+ratesView(snapshot,options):section==='comparison'?comparisonView(snapshot,options,kind)+filters:chart(snapshot,options)+filters+groupsView(snapshot,level,options)}
-      <details data-analysis-source-details><summary>${esc(t('Source and time details','Źródło i szczegóły czasu'))}</summary><p>${esc(t('Measurement calendar','Kalendarz pomiarów'))}: ${esc(period.timezone||unknown())}</p><p>UTC: ${esc(period.start)} – ${esc(period.end)}</p></details></div>`;
+      ${diagnostic}<details data-analysis-source-details><summary>${esc(t('Source and time details','Źródło i szczegóły czasu'))}</summary><p>${esc(t('Measurement calendar','Kalendarz pomiarów'))}: ${esc(period.timezone||unknown())}</p><p>UTC: ${esc(period.start)} – ${esc(period.end)}</p></details></div>`;
   };
   const styles = () => `
 
@@ -6409,6 +6442,10 @@ function projectSmartCalendarV53(snapshot, {includePrivate = false} = {}) {
   const zoneBreakdown = {status,reason,scope,fixed_fee_scope:scope,currency,price_basis:basis,reconciles_recorded_kwh:bool,reconciles_known_costs:bool,zones:[zoneRow],unattributed:{recorded_kwh:amount,measured_seconds:num,missing_seconds:num,known_costs:known,reasons:[reason]}};
   const bin = {...costs,...fields('from to fold end_fold expected_seconds measured_seconds',num),...fields('start end local_start local_end',timestamp),...fields('kwh recorded_kwh',amount),complete:bool,zone_breakdown:zoneBreakdown};
   const chart = {status,reason,timezone:tz,grain:choice(['hour','day','month']),fixed_fee_scope:scope,coverage_kind:choice(['complete_household_hours']),bins:[bin]};
+  // Known-source measurements are distinct from the complete-household balance.
+  const knownTotals = {...costFields,kwh:amount,currency,price_basis:basis};
+  const knownBin = {...bin,...fields('measured_sources expected_sources',num)};
+  const knownChart = {...chart,coverage_kind:choice(['known_source_readings']),bins:[knownBin]};
   const group = {...costs,...fields('kwh recorded_kwh measured_kwh',amount),measurement_complete:bool,coverage,name:label,statistic_id:source,device_id:source,area_id:area,area_name:label,floor_id:floor,floor_name:label,parent_id:source,included_in:source,included_in_stat:source,attribution:choice(['measured','nested','unassigned','unmeasured'])};
   const mapOf = (key,shape) => ({mapKey:key,mapShape:shape});
   const groupsMeta = {revision:num,registry_revision:num,captured_at:timestamp,membership_as_of:timestamp,membership_mode:choice(['current_snapshot']),floor_supported:bool,energy_domain:choice(['grid_import']),partition_complete:bool,currency,price_basis:basis,issues:[reason],rounding,domain_provenance:choice(['ha_energy_grid_only_configuration']),reconciles_household_delta:bool,reconciles_household_cost_delta:bool,attribution_label:choice(['current_registry_assignments'])};
@@ -6420,7 +6457,7 @@ function projectSmartCalendarV53(snapshot, {includePrivate = false} = {}) {
   const rate = {zone_usage_rates:[{zone_id:zone,usage_rate:amount}],version_id:version,valid_from:date,valid_to:date,validity_clock:choice(['civil','fixed']),rate_semantics:choice(['components','legacy_combined']),currency,price_basis:basis,fixed_monthly:components,legacy_combined_monthly:amount,clock,profile:{schema:num,currency,timezone:tz,priceBasis:basis,defaultZone:zone,clock,zones:[{id:zone,label,energyRate:amount,variableRate:amount,classification:choice(['cheap','expensive'])}],rules:[rule],exceptions:[rule],dynamic:{intervals:[{from:timestamp,to:timestamp,energyRate:amount,variableRate:amount}]}},provenance:choice(['configured_valid_from'])};
   const summary = {zone_breakdown:zoneBreakdown,window:{start:timestamp,end:timestamp,timezone:tz},cheap_zone_share:{status,reason,scope,classification_source:choice(['explicit_tariff_classification']),...fields('known_cheap_kwh classified_kwh total_kwh ratio',amount)},peak_hour:{status,reason,scope,id:v=>typeof v==='string'&&/^\d+:\d+$/.test(v)?v:null,...fields('from to fold end_fold tied_count',num),...fields('start end local_start local_end',timestamp),kwh:amount}};
   const native = {schema:num,source:choice(['ha_energy']),period_cost:{status,amount,recorded_amount:amount,currency,scope,coverage,components_status:choice(['unknown']),fixed_fees_status:choice(['unknown']),reason},current_prices:[{source_id:source,origin:choice(['number_energy_price','entity_energy_price']),price:amount,currency,energy_unit:choice(['kWh']),observed_at:timestamp,historical:bool,status,reason}],provenance:[{energy_source_id:source,cost_statistic_id:source}]};
-  const analysis = {generated_at:timestamp,period,coverage,status,pricing_status:status,totals,chart,groups,rates:[rate],fees,rounding,period_summary:summary,native_pricing:native,active_tariff_id:tariff,issues:[reason]};
+  const analysis = {generated_at:timestamp,period,coverage,status,pricing_status:status,totals,chart,known_totals:knownTotals,known_chart:knownChart,groups,rates:[rate],fees,rounding,period_summary:summary,native_pricing:native,active_tariff_id:tariff,issues:[reason]};
   const delta = {status,reason,comparison_scope:scope,...fields('current_kwh baseline_kwh own_current_kwh own_baseline_kwh full_current_kwh full_baseline_kwh delta_kwh percent delta_energy_cost delta_variable_cost delta_legacy_combined_cost delta_usage_cost delta_fixed_cost',amount),coverage:comparisonCoverage,costs:{current:costs,baseline:costs,status,reason,comparison_scope:scope,delta_cost:amount,delta_fixed_cost:amount}};
   const instant = v => typeof v==='number'?num(v):timestamp(v);
   const range = {from:instant,to:instant};
@@ -6450,7 +6487,7 @@ function projectSmartCalendarV53(snapshot, {includePrivate = false} = {}) {
   output.private_fields = includePrivate === true;
   output.export_scope = {policy:'smart-calendar-report-v1',result_state:snapshot.status==='ready' && snapshot.pricing_status==='ready'?'success':'partial',source:'already_read_calendar_snapshot',cost_semantics:'tariff_book_totals_and_separate_native_recorded_cost',fixed_fees:'household_period_only',recalculated:false,truncated:false};
   const rows=[];
-  const rowType = path => path[0]==='comparisons' ? 'comparison' : ({totals:'household_total',chart:'chart_fact',groups:'group_fact',rates:'rate_version',fees:'fee_component',period_summary:'period_fact',native_pricing:'native_ha_cost',alternatives:'alternative_tariff',period:'period',coverage:'coverage'})[path[0]] || 'report_metadata';
+  const rowType = path => path[0]==='comparisons' ? 'comparison' : ({totals:'household_total',chart:'chart_fact',known_totals:'known_source_total',known_chart:'known_source_chart',groups:'group_fact',rates:'rate_version',fees:'fee_component',period_summary:'period_fact',native_pricing:'native_ha_cost',alternatives:'alternative_tariff',period:'period',coverage:'coverage'})[path[0]] || 'report_metadata';
   // Traverse ONLY newly constructed allowlisted output; no raw DTO flattening.
   // JSON-pointer paths escape IDs and retain array positions; type distinguishes null/0/empty.
   const capture = (value,path=[]) => {
@@ -6759,7 +6796,7 @@ function createSmartAnalysisHostV53({card,initialSelection={}}) {
   for(const [key,en,pl]of [['overview','Summary','Podsumowanie'],['comparison','Comparison','Porównanie'],['rates','Rates and costs','Stawki i koszty']]){const b=root.ownerDocument.createElement('button');b.type='button';b.className='action';b.dataset.analysisAction='section';b.dataset.analysisValue=key;b.setAttribute('aria-pressed',String(section===key));b.textContent=text(en,pl);nav.append(b);}for(const format of ['csv','json']){let b=exportButtons.get(format);if(!b){b=root.ownerDocument.createElement('button');b.type='button';b.className='action';b.dataset.smartCalendarExport=format;b.addEventListener('click',()=>card._downloadExport(format));exportButtons.set(format,b);}b.disabled=state.status!=='ready';b.textContent=text('Export ','Eksport ')+format.toUpperCase();nav.append(b);}root.append(nav);
   const body=root.ownerDocument.createElement('div');
   if(state.status==='ready')body.innerHTML=view.markup(state.snapshot,{...selection,...options,section});
-  else{const p=root.ownerDocument.createElement('p');p.setAttribute('role','status');p.textContent=state.status==='error'?(state.error==='unknown_command'?text('Install or update HA Tools Email to use calendar analysis. Your standalone reports remain available.','Zainstaluj lub zaktualizuj HA Tools Email, aby korzystać z analizy kalendarzowej. Samodzielne raporty pozostają dostępne.'):text('Calendar analysis unavailable. Access or the server response could not be confirmed.','Analiza kalendarzowa niedostępna. Nie potwierdzono dostępu lub odpowiedzi serwera.')):text('Loading calendar analysis…','Ładowanie analizy kalendarzowej…');body.append(p);}root.append(body);
+  else{const p=root.ownerDocument.createElement('p');p.setAttribute('role','status');p.textContent=state.status==='error'?(state.error==='unknown_command'?text('Install or update HA Tools Email to use calendar analysis. Your standalone reports remain available.','Zainstaluj lub zaktualizuj HA Tools Email, aby korzystać z analizy kalendarzowej. Samodzielne raporty pozostają dostępne.'):text('Calendar analysis unavailable. Access or the server response could not be confirmed.','Analiza kalendarzowa niedostępna. Nie potwierdzono dostępu lub odpowiedzi serwera.')):text('Loading calendar analysis…','Ładowanie analizy kalendarzowej…');body.append(p);if(state.status==='error'&&state.error==='energy_not_configured'){const details=root.ownerDocument.createElement('details'),summary=root.ownerDocument.createElement('summary'),note=root.ownerDocument.createElement('p');details.dataset.analysisDiagnostics='';summary.textContent=text('Data details','Szczegóły danych');note.textContent=text('No grid import meter is configured.','Nie skonfigurowano licznika importu z sieci.');details.append(summary,note);body.append(details);}}root.append(body);
   const retry=root.ownerDocument.createElement('button');retry.type='button';retry.className='action';retry.dataset.analysisAction='retry';retry.textContent=text('Retry','Ponów');root.append(retry);
   const nextCalendar=root.querySelector('[data-analysis-calendar-options]');if(nextCalendar)nextCalendar.open=calendarOpen;
   if(saved){const next=[...root.querySelectorAll('[data-analysis-action]')].find(e=>e.dataset.analysisAction===saved.action&&e.dataset.analysisValue===saved.value);if(next){if(saved.draft!==null&&next.matches('input'))next.value=saved.draft;next.focus({preventScroll:true});}}
@@ -9717,7 +9754,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       this._exportDialog = createExportDialog({root:this.shadowRoot,createUiV3,getLanguage:()=>languageOf(this._hass),
         getContext:()=>this._reviewedExportContext(),formats:['json','csv'],defaultFormat:format,
         defaultFilename:this._analysisMode==='calendar'?`smart-calendar-report.${format}`:`smart-report-${this._period}.${format}`,
-        policy:{id:this._analysisMode==='calendar'?'smart-calendar-report-v1':'smart-measured-report-v1',allowlistedFields:this._analysisMode==='calendar'?['schema_version','report_kind','period','coverage','totals','chart','groups','rates','fees','comparisons','native_pricing','export_scope']:['schema_version','generated_at','period','source_mode','energy','comparison','export_scope'],
+        policy:{id:this._analysisMode==='calendar'?'smart-calendar-report-v1':'smart-measured-report-v1',allowlistedFields:this._analysisMode==='calendar'?['schema_version','report_kind','period','coverage','totals','chart','known_totals','known_chart','groups','rates','fees','comparisons','native_pricing','export_scope']:['schema_version','generated_at','period','source_mode','energy','comparison','export_scope'],
           neverInclude:['tokens','users','addresses','raw_config','profiles','drafts','raw_errors']},
         buildPayload:options=>this._buildReviewedExport(options),
         performDownload:({blob,filename,signal})=>{
@@ -9802,6 +9839,6 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
   console.info(`%c HA-SMART-REPORTS %c v${VERSION} `, 'color: white; background: #2563eb; font-weight: 700;', 'color: #2563eb; background: #dbeafe;');
 })();
 
-console.info('%c HA Tools — Email & Reports %c v4.9.2 — Log Email + Smart Reports (+ Energy Email compatibility)',
+console.info('%c HA Tools — Email & Reports %c v4.9.5 — Log Email + Smart Reports (+ Energy Email compatibility)',
   'background:#3b82f6;color:#fff;font-weight:bold;padding:2px 6px;border-radius:4px 0 0 4px;',
   'background:#e0f2fe;color:#1e40af;font-weight:bold;padding:2px 6px;border-radius:0 4px 4px 0;');

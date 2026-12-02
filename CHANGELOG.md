@@ -1,5 +1,17 @@
 # Changelog — HA Tools — Email & Reports
 
+## [4.9.5] - Unreleased
+
+- Move actual Energy measurement gaps into a discreet data detail.
+
+## [4.9.4] - Unreleased
+
+- Allow more time for monthly Energy previews and accept native report period boundaries.
+
+## [4.9.3] - 2026-11-18
+
+- Include available Energy readings, costs and source coverage in Calendar CSV and JSON exports; keep the full household balance separate.
+
 ## [4.9.2] - 2026-11-03
 
 - Search retained log messages, sources and levels before the card display limit without changing reports or sends.

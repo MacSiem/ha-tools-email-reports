@@ -1,4 +1,4 @@
-/* HA Tools split — ha-energy-email compatibility shim v4.5.1 (2026-09-29) */
+/* HA Tools split — ha-energy-email compatibility shim v4.9.6 (2026-12-02) */
 (function() {
 'use strict';
 
@@ -36,7 +36,7 @@ class HAEnergyEmailShim extends HTMLElement {
     this._inner = null;
     this._noticeTimer = null;
     this._waiting = false;
-    this._noticeShown = false;
+    this._noticeLanguage = null;
     this.attachShadow({ mode: 'open' });
   }
 
@@ -48,7 +48,7 @@ class HAEnergyEmailShim extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (this._inner) this._inner.hass = hass;
-    else if (this._noticeShown) this._renderNotice();
+    else if (this._noticeLanguage) this._renderNotice();
   }
 
   get hass() { return this._hass; }
@@ -60,7 +60,7 @@ class HAEnergyEmailShim extends HTMLElement {
     }
     this.style.display = 'block';
     if (customElements.get(IMPL)) { this._mountImpl(); return; }
-    if (!this._noticeShown && !this.shadowRoot.firstChild) this._renderPlaceholder();
+    if (!this._noticeLanguage && !this.shadowRoot.firstChild) this._renderPlaceholder();
     if (!this._waiting) {
       this._waiting = true;
       customElements.whenDefined(IMPL).then(() => { if (this.isConnected) this._mountImpl(); });
@@ -83,7 +83,7 @@ class HAEnergyEmailShim extends HTMLElement {
     const inner = document.createElement(IMPL);
     try { inner.setConfig(this._config); } catch (e) { console.warn('[ha-energy-email] setConfig failed:', e); }
     if (this._hass) inner.hass = this._hass;
-    this._noticeShown = false;
+    this._noticeLanguage = null;
     this.shadowRoot.replaceChildren(inner);
     this._inner = inner;
   }
@@ -95,8 +95,10 @@ class HAEnergyEmailShim extends HTMLElement {
   }
 
   _renderNotice() {
-    this._noticeShown = true;
     const pl = String((this._hass && this._hass.language) || (navigator.language || 'en')).toLowerCase().startsWith('pl');
+    const language = pl ? 'pl' : 'en';
+    if (this._noticeLanguage === language) return;
+    this._noticeLanguage = language;
     const title = pl ? 'Karta Energy Email jest teraz w Energy Optimizer' : 'The Energy Email card now lives in Energy Optimizer';
     const body = pl
       ? 'Zainstaluj <b>Energy Optimizer</b> z HACS (katalog domyślny), a następnie odśwież stronę. Ta karta zacznie działać bez zmian w konfiguracji.'

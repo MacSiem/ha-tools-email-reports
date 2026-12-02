@@ -187,7 +187,7 @@ test('Bundle source pins match the updated Smart Calendar and Energy compatibili
   const { createHash } = require('node:crypto');
   for (const [file, hash] of [
     ['ha-smart-reports.js', 'd393fbd455d2461ae5a1a38c8a22480573f74b4da6a958c821389bbc5378e612'],
-    ['ha-energy-email.js', 'e0c46328584577871e891487d8cd327211b063c0e24bd49fab47de0c6977bad5']
+    ['ha-energy-email.js', '373a7d762637a15f5515d8c47200a626f8394a7b5c62d85d05c3751564ad0ada']
   ]) assert.equal(createHash('sha256').update(readFileSync(join(__dirname, '..', file))).digest('hex'), hash);
 });
 

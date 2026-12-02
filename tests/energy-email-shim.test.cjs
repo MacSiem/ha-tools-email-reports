@@ -85,6 +85,14 @@ test('without Energy Optimizer the shim explains how to get the card', async () 
   await delay(4300);
   assert.match(card.shadowRoot.innerHTML, /Energy Optimizer/);
   assert.match(card.shadowRoot.innerHTML, /HACS/);
+  const notice = card.shadowRoot.firstElementChild;
+  card.hass = { language: 'pl-PL', states: {} };
+  assert.ok(card.shadowRoot.firstElementChild === notice, 'unrelated updates retain the notice');
+  card.hass = { language: 'en' };
+  assert.match(card.shadowRoot.textContent, /Install Energy Optimizer/);
+  const englishNotice = card.shadowRoot.firstElementChild;
+  card.hass = { language: 'de', states: {} };
+  assert.ok(card.shadowRoot.firstElementChild === englishNotice, 'the same fallback translation stays mounted');
   // Installing Energy Optimizer later still upgrades the card in place.
   window.eval(FAKE_OPTIMIZER);
   await delay(20);

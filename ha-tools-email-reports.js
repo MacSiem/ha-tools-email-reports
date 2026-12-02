@@ -1,10 +1,10 @@
 /* GENERATED FILE — DO NOT EDIT
- * HA Tools Email Reports bundle v4.9.5
- * ha-energy-email.js — MacSiem/ha-tools-email-reports/ha-energy-email.js v4.5.1 sha256:e0c46328584577871e891487d8cd327211b063c0e24bd49fab47de0c6977bad5
+ * HA Tools Email Reports bundle v4.9.6
+ * ha-energy-email.js — MacSiem/ha-tools-email-reports/ha-energy-email.js v4.9.6 sha256:373a7d762637a15f5515d8c47200a626f8394a7b5c62d85d05c3751564ad0ada
  * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.8.2 sha256:20a93907cf84cb5d9b24ee01061c2b9854e60c8aba41d41fa473fe8fd2ed1a1b
  * ha-smart-reports.js — MacSiem/ha-smart-reports/ha-smart-reports.js v4.3.0 sha256:d393fbd455d2461ae5a1a38c8a22480573f74b4da6a958c821389bbc5378e612
  */
-/* HA Tools split — ha-energy-email compatibility shim v4.5.1 (2026-09-29) */
+/* HA Tools split — ha-energy-email compatibility shim v4.9.6 (2026-12-02) */
 (function() {
 'use strict';
 
@@ -42,7 +42,7 @@ class HAEnergyEmailShim extends HTMLElement {
     this._inner = null;
     this._noticeTimer = null;
     this._waiting = false;
-    this._noticeShown = false;
+    this._noticeLanguage = null;
     this.attachShadow({ mode: 'open' });
   }
 
@@ -54,7 +54,7 @@ class HAEnergyEmailShim extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (this._inner) this._inner.hass = hass;
-    else if (this._noticeShown) this._renderNotice();
+    else if (this._noticeLanguage) this._renderNotice();
   }
 
   get hass() { return this._hass; }
@@ -66,7 +66,7 @@ class HAEnergyEmailShim extends HTMLElement {
     }
     this.style.display = 'block';
     if (customElements.get(IMPL)) { this._mountImpl(); return; }
-    if (!this._noticeShown && !this.shadowRoot.firstChild) this._renderPlaceholder();
+    if (!this._noticeLanguage && !this.shadowRoot.firstChild) this._renderPlaceholder();
     if (!this._waiting) {
       this._waiting = true;
       customElements.whenDefined(IMPL).then(() => { if (this.isConnected) this._mountImpl(); });
@@ -89,7 +89,7 @@ class HAEnergyEmailShim extends HTMLElement {
     const inner = document.createElement(IMPL);
     try { inner.setConfig(this._config); } catch (e) { console.warn('[ha-energy-email] setConfig failed:', e); }
     if (this._hass) inner.hass = this._hass;
-    this._noticeShown = false;
+    this._noticeLanguage = null;
     this.shadowRoot.replaceChildren(inner);
     this._inner = inner;
   }
@@ -101,8 +101,10 @@ class HAEnergyEmailShim extends HTMLElement {
   }
 
   _renderNotice() {
-    this._noticeShown = true;
     const pl = String((this._hass && this._hass.language) || (navigator.language || 'en')).toLowerCase().startsWith('pl');
+    const language = pl ? 'pl' : 'en';
+    if (this._noticeLanguage === language) return;
+    this._noticeLanguage = language;
     const title = pl ? 'Karta Energy Email jest teraz w Energy Optimizer' : 'The Energy Email card now lives in Energy Optimizer';
     const body = pl
       ? 'Zainstaluj <b>Energy Optimizer</b> z HACS (katalog domyślny), a następnie odśwież stronę. Ta karta zacznie działać bez zmian w konfiguracji.'
@@ -9839,6 +9841,6 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
   console.info(`%c HA-SMART-REPORTS %c v${VERSION} `, 'color: white; background: #2563eb; font-weight: 700;', 'color: #2563eb; background: #dbeafe;');
 })();
 
-console.info('%c HA Tools — Email & Reports %c v4.9.5 — Log Email + Smart Reports (+ Energy Email compatibility)',
+console.info('%c HA Tools — Email & Reports %c v4.9.6 — Log Email + Smart Reports (+ Energy Email compatibility)',
   'background:#3b82f6;color:#fff;font-weight:bold;padding:2px 6px;border-radius:4px 0 0 4px;',
   'background:#e0f2fe;color:#1e40af;font-weight:bold;padding:2px 6px;border-radius:0 4px 4px 0;');

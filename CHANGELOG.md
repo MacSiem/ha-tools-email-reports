@@ -1,14 +1,14 @@
 # Changelog — HA Tools — Email & Reports
 
-## [4.9.6] - Unreleased
+## [4.9.6] - 2026-12-04
 
 - Keep the Energy Optimizer installation message in place as Home Assistant updates while the optional card is missing. The message still follows language changes.
 
-## [4.9.5] - Unreleased
+## [4.9.5] - 2026-11-24
 
 - Move actual Energy measurement gaps into a discreet data detail.
 
-## [4.9.4] - Unreleased
+## [4.9.4] - 2026-11-18
 
 - Allow more time for monthly Energy previews and accept native report period boundaries.
 

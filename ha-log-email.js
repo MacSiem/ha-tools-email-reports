@@ -1,4 +1,4 @@
-/* HA Tools split — ha-log-email v4.8.2 (2026-10-17) — single-tool standalone repo */
+/* HA Tools split — ha-log-email v4.9.7 (2026-12-04) — single-tool standalone repo */
 (function() {
 'use strict';
 
@@ -812,7 +812,7 @@ const LOG_EMAIL_SUPPORT_KEY = 'ha-log-email-support-dismissed';
 const logEmailSupportDismissed = () => { try { return localStorage.getItem(LOG_EMAIL_SUPPORT_KEY) === '1'; } catch (_) { return false; } };
 
 /**
- * HA Log Email Card v4.8.2
+ * HA Log Email Card v4.9.7
  * Send periodic email summaries of HA errors and warnings.
  * Part of HA Tools Panel - Smart Reports
  * Author: Jeff (AI) for MacSiem
@@ -1387,9 +1387,16 @@ class HALogEmail extends HTMLElement {
     if (!str) return str;
     try { return decodeURIComponent(escape(str)); } catch(e) { return str; }
   }
-  set hass(hass) {
+  // Theme luminance reads computed CSS. Only a new HA themes object or selected
+  // theme (or a connection, see connectedCallback) can change it; ordinary state
+  // pushes reuse the same themes reference and must not force style reads.
+  _syncTheme(hass) {
+    this._themeSource = hass?.themes;
+    this._themeSelected = hass?.selectedTheme;
+    this._themeSynced = this.isConnected;
     try {
-      var _bg = (getComputedStyle(this).getPropertyValue('--card-background-color') || getComputedStyle(this).getPropertyValue('--primary-background-color') || '').trim();
+      var _style = getComputedStyle(this);
+      var _bg = (_style.getPropertyValue('--card-background-color') || _style.getPropertyValue('--primary-background-color') || '').trim();
       var _d = false;
       if (_bg) {
         var _h, _r, _g, _b, _m;
@@ -1399,6 +1406,10 @@ class HALogEmail extends HTMLElement {
       } else if (hass && hass.themes) { _d = !!hass.themes.darkMode; }
       this.classList.toggle('bento-dark', _d);
     } catch (e) {}
+  }
+
+  set hass(hass) {
+    if (!this._themeSynced || this._themeSource !== hass?.themes || this._themeSelected !== hass?.selectedTheme) this._syncTheme(hass);
 
     const previous = this._hass;
     const oldContext = this._dataContext || (previous ? this._captureLogContext(previous) : null);
@@ -1453,8 +1464,32 @@ class HALogEmail extends HTMLElement {
       this._firstRender = true;
       this._render();
     } else if (identityChanged || !hass || languageChanged || formatChanged) this._render();
-    else if (previousAdmin !== hass?.user?.is_admin || this._activeTab === 'schedule') this._render();
+    else if (previousAdmin !== hass?.user?.is_admin) this._render();
+    else if (this._activeTab === 'schedule') this._syncScheduleLive();
     this._ensureInitialLogData();
+  }
+
+  // Home Assistant values shown on the Schedule tab. Everything else there comes
+  // from the schedule controller, which requests its own re-render on change.
+  _scheduleLiveSignature() {
+    const states = this._hass?.states || {};
+    return JSON.stringify([this._hasHaToolsEmail(),
+      ...['daily', 'weekly'].map(c => { const entity = states['automation.ha_tools_log_email_' + c]; return entity ? String(entity.state) : null; })]);
+  }
+
+  // Ordinary hass pushes keep the Schedule tab's DOM, focus and input drafts.
+  // Re-render only when a value it shows changes; refresh relative next-fire
+  // texts in place.
+  _syncScheduleLive() {
+    if (!this.shadowRoot || this._scheduleLiveKey === undefined) return;
+    if (this._scheduleLiveSignature() !== this._scheduleLiveKey) { this._render(); return; }
+    const rows = this._serverSchedules.model().rows.filter(row => row.kind === 'log_digest');
+    for (const node of this.shadowRoot.querySelectorAll('[data-schedule-next-fire]')) {
+      const row = rows[Number(node.dataset.scheduleNextFire)];
+      if (!row) continue;
+      const markup = this._nextFireMarkup(row);
+      if (node.dataset.markup !== markup) { node.innerHTML = markup; node.dataset.markup = markup; }
+    }
   }
 
   get _t() {
@@ -2239,7 +2274,7 @@ class HALogEmail extends HTMLElement {
         <p>${tr('Strefa', 'Timezone')}: ${_esc(row.timezone || tr('Podąża za HA', 'Follows HA'))}; ${tr('efektywna', 'effective')}: ${_esc(row.effective_timezone || tr('Brak danych', 'No data'))}</p>
         ${row.cadence === 'weekly' ? `<p>${tr('Dzień tygodnia', 'Weekday')}: ${_esc(days[row.weekday ?? 0])}</p>` : ''}
         ${row.cadence === 'monthly' ? `<p>${tr('Dzień miesiąca', 'Day of month')}: ${_esc(row.month_day ?? 1)}</p>` : ''}
-        <p>${tr('Następny termin z serwera', 'Next fire from server')}: ${this._nextFireMarkup(row)}</p>
+        <p>${tr('Następny termin z serwera', 'Next fire from server')}: ${(markup => `<span data-schedule-next-fire="${i}" data-markup="${_esc(markup)}">${markup}</span>`)(this._nextFireMarkup(row))}</p>
         <details data-log-disclosure-key="next-${_esc(row.id)}"><summary>${tr('Szczegóły terminu', 'Time details')}</summary>
           <p>${tr('Surowy termin z serwera', 'Raw server instant')}: ${_esc(row.next_fire || tr('Brak danych', 'No data'))}</p>
           <p>${tr('Strefa kalendarza serwera', 'Server calendar timezone')}: ${_esc(row.effective_timezone || tr('Brak danych', 'No data'))}</p></details>
@@ -2485,6 +2520,7 @@ class HALogEmail extends HTMLElement {
       tabContent = this._renderRetainedLogs();
     } else if (this._activeTab === 'schedule') {
       this._serverSchedules.ensureRead();
+      this._scheduleLiveKey = this._scheduleLiveSignature();
       tabContent = this._renderServerSchedules() + `<section aria-label="${this._t.smtpService}"><div class="section-header">${this._t.smtpService}</div>${smtpHtml}</section>`;
     } else if (this._activeTab === 'preview') {
       const m = this._mailPreview.model();
@@ -3176,6 +3212,7 @@ ${_LOG_RECORD_CSS}
   }
 
   connectedCallback() {
+    this._syncTheme(this._hass);
     this._bindEmailContext();
     // Lovelace can reattach the same card without assigning hass again.
     this._attemptHistory.setContext(this._hass);
@@ -3220,7 +3257,7 @@ ${_LOG_RECORD_CSS}
 if (!customElements.get('ha-log-email')) customElements.define('ha-log-email', HALogEmail);
 
 window.customElements.whenDefined('ha-log-email').then(() => {
-  console.log('[ha-log-email] v4.8.2 registered');
+  console.log('[ha-log-email] v4.9.7 registered');
 });
 
 class HaLogEmailEditor extends HTMLElement {
@@ -3303,4 +3340,4 @@ if (!customElements.get('ha-log-email-editor')) { customElements.define('ha-log-
 })();
 
 window.customCards = window.customCards || [];
-window.customCards.push({ type: 'ha-log-email', name: 'Log Email Summary', description: 'Email digest of HA errors and warnings', preview: false });
+if (!window.customCards.some(c => c && c.type === 'ha-log-email')) window.customCards.push({ type: 'ha-log-email', name: 'Log Email Summary', description: 'Email digest of HA errors and warnings', preview: false });

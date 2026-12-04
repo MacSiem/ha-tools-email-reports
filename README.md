@@ -17,23 +17,26 @@ not send email.
 
 Part of the [HA Tools](https://github.com/MacSiem) ecosystem.
 
-Version 4.6.1 immediately clears accepted Smart measurements and device details when the HA user, connection or timezone changes, including disconnection. Locale and theme changes retain current measurements.
+## What's in this bundle
 
-The generated bundle includes the exact Smart Reports 4.3.0 source. With both repositories installed, either load order provides the same current report behavior; no extra standalone import is required to update the bundled card. Both resources must contain the same Smart version: an older bundle can register the card before a newer standalone file. Update both products or retain one Smart-providing resource, then reload the browser.
+| Card | Version | Requires | Primary home |
+|---|---|---|---|
+| `ha-log-email` — Log Email | 4.9.7 | [HA Tools Email](https://github.com/MacSiem/ha-tools-email-integration) to send mail: 2.2.0+ for server schedules, 2.3.0+ for preview and manual sends | this repository |
+| `ha-smart-reports` — Smart Reports | 4.3.2 | Nothing extra for Recorder reports (no SMTP); optional Calendar and shared tariffs need HA Tools Email 2.4.2+ | [Smart Reports](https://github.com/MacSiem/ha-smart-reports) |
+| `ha-energy-email` — compatibility wrapper | 4.9.7 | [Energy Optimizer](https://github.com/MacSiem/ha-energy-optimizer), which provides the actual card | [Energy Optimizer](https://github.com/MacSiem/ha-energy-optimizer) |
 
-Log Email 4.8.2 shows readable local dates in log rows, next server instants, SMTP history, browser snapshots and preview headers. The display timezone defaults to your device timezone; your explicit Home Assistant profile choice of the HA timezone and your date/clock preferences are respected. Server calendar zones and raw timestamps remain available in details; the server-composed email body keeps its own calendar. Search retained logs by full message, source, or severity before the card display limit; this local filter does not alter server mail. Retained log coverage has one summary with full limitations in a native disclosure. Legacy automations start collapsed when none is enabled; only enabled legacy paths warn about possible duplicates. Schedules and previews remain usable when Lovelace reattaches a card after a layout change.
+The whole bundle needs Home Assistant 2024.5.0 or newer (see [Compatibility](#compatibility)).
 
-Long diagnostic messages show a bounded, meaningful summary; open the local disclosure for the full retained detail. Entries without a usable timestamp remain visible separately and are not counted as events in the selected period.
+The Smart Reports card in this bundle is a byte-identical copy of the standalone
+Smart Reports 4.3.2 release. The [standalone repository](https://github.com/MacSiem/ha-smart-reports)
+is the primary home of that card: its README documents layouts, options, the
+optional HA Energy calendar and the export schema. A [Polish quick-start guide](docs/SMART-REPORTS.pl.md)
+is included here. If both resources are registered, the first one loaded defines
+the card; with matching versions either order gives the same card. Bundles 4.9.6
+and earlier contained an older Smart Reports copy labelled 4.3.0, so update both
+products (or keep only one Smart-providing resource) and reload the browser.
 
-Smart Reports 4.3.0 adds an optional HA Energy calendar with historical tariffs,
-room/floor/device views and reviewed calendar exports through the current HA
-Tools Email backend (2.4.2+). Selected Recorder statistics remain independent.
-Choose Tile, Compact or Full, a default tab and a full report window. Full offers
-administrator dashboard placement with a real preview, confirmed save and exact
-session Undo. Missing measurements, historical prices and incompatible cost
-comparisons remain unavailable. Names and IDs use aliases in exports by default.
-See the [Smart Reports guide](https://github.com/MacSiem/ha-smart-reports#optional-ha-energy-calendar)
-for source boundaries, layouts, options and export schema 4. A [Polish quick-start guide](docs/SMART-REPORTS.pl.md) is also included.
+Changes in earlier releases are listed in the [CHANGELOG](CHANGELOG.md).
 
 ## How it works
 
@@ -79,6 +82,8 @@ Existing `automation.ha_tools_log_email_daily` and `automation.ha_tools_log_emai
 
 ### Retained logs and attempt history
 
+Dates follow your Home Assistant profile date and time preferences; the display timezone is your device timezone unless your profile selects the server timezone. Raw timestamps and the server calendar zone stay available in details, and the server-composed email keeps its own calendar. Long diagnostic messages show a short summary; open the disclosure for the full retained detail. Entries without a usable timestamp stay visible separately and are not counted in the selected period.
+
 Severity, source and 24-hour / 7-day / 30-day filters apply only to the displayed retained logs; they do not change email content or a saved schedule. A stable backend identity groups repeated aggregates without counting a duplicated row twice. Unique problems and HA occurrence counts are shown separately. The entry limit, observed range and data source remain visible. HA aggregate counts may include older repetitions, and filtering the last observed time does not establish how many occurrences happened exclusively in that window. The fallback sensor is only a current snapshot.
 
 History separates bounded server SMTP attempts from browser-local count snapshots. Refresh explicitly reads attempt metadata; timestamps, kind, period, entry count and outcome are shown without mail addresses, subjects, bodies or raw errors. SMTP acceptance does not establish inbox delivery. Server retention is at most 128 attempts / 90 days. Local snapshots describe this browser and account, not server delivery history.
@@ -106,8 +111,8 @@ advance the scheduled digest's last-seen keys. Future or missing timestamps are
 excluded. Retention and `max_entries` (1–1000, per severity list) can limit the
 report; aggregate counts are not exact events or complete historical coverage.
 
-This README documents the 4.9.6 bundle. Check the installed bundle version when
-comparing it with an older release; update through HACS and reload the browser.
+The browser console shows the installed bundle version when the resource loads.
+Update through HACS and reload the browser before comparing it with this README.
 
 ### What is automatic vs. manual
 
@@ -121,7 +126,7 @@ comparing it with an older release; update through HACS and reload the browser.
 
 ## Screenshots
 
-### Log Email 4.8: current native Home Assistant views
+### Log Email in Home Assistant (captured with 4.8.0)
 
 | English / light | Polish / dark |
 |---|---|
@@ -313,7 +318,7 @@ remote font, CDN or panel/discovery runtime dependency.
 ## Smart Reports source and bundle parity
 
 `ha-smart-reports.js` is a vendored, byte-identical copy of the standalone
-Smart Reports runtime. `generated-sources.json` pins owner, path, version and
+Smart Reports runtime (currently 4.3.2). `generated-sources.json` pins owner, path, version and
 SHA-256 provenance for all three inputs, and `scripts/build-bundle.mjs --check`
 validates the complete manifest before deterministically verifying that each
 developer source appears exactly once in

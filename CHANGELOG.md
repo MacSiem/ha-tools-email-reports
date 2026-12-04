@@ -1,5 +1,13 @@
 # Changelog — HA Tools — Email & Reports
 
+## 4.9.7 (Unreleased)
+
+- Bundle Smart Reports 4.3.2, byte-identical to the standalone Smart Reports release, which is the primary home of that card. Earlier 4.9.x bundles contained an older Smart Reports copy labelled 4.3.0. Calendar improvements that first shipped in that copy (known readings, matched comparison, fixed fees kept separate, data gaps, missing grid meter notice, known readings in exports) are part of Smart Reports 4.3.2, which also reads Recorder statistics less often and avoids theme re-checks on every update.
+- Log Email no longer rebuilds the Schedule tab on every Home Assistant update. Fields you are editing, focus and open sections stay put; legacy automation states and next-run times still update.
+- Log Email reads theme colours only when the Home Assistant theme or dark mode changes.
+- Each card appears once in the card picker, even when the bundle and a standalone card resource are both loaded.
+- The README starts with a short table of the cards in this bundle, their versions and what they need; release history lives in this changelog.
+
 ## [4.9.6] - 2026-12-04
 
 - Keep the Energy Optimizer installation message in place as Home Assistant updates while the optional card is missing. The message still follows language changes.
@@ -46,7 +54,7 @@
 - Keep current empty, invalid and failed responses settled; manual refresh remains available without adding polling or retrying sends. Preserve the optional alert interval and discard stale alert reads after a user, connection, role or mount change.
 - Treat a fallback sensor with no readable record lists as unavailable, while preserving known empty lists and zero counts.
 
-## [4.7.0] - Unreleased
+## [4.7.0] - 2026-10-16
 
 - Preview the actual backend-composed email in an isolated frame, with daily, weekly and monthly choices and explicit rolling or completed calendar periods. Opening or refreshing a preview never sends mail.
 - Send Log reports through the same backend composer and period selection; list filters and stale browser snapshots cannot change the report. Requires stable HA Tools Email 2.3.0+ for the new mail contract.

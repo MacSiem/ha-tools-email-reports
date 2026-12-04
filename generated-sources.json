@@ -2,14 +2,14 @@
   "ha-energy-email.js": {
     "owner": "MacSiem/ha-tools-email-reports",
     "path": "ha-energy-email.js",
-    "version": "4.9.6",
-    "sha256": "373a7d762637a15f5515d8c47200a626f8394a7b5c62d85d05c3751564ad0ada"
+    "version": "4.9.7",
+    "sha256": "b25e0909df650a0e6da7b88072767027234e1c31696c609b0352a020a7188aa7"
   },
   "ha-log-email.js": {
     "owner": "MacSiem/ha-tools-email-reports",
     "path": "ha-log-email.js",
-    "version": "4.8.2",
-    "sha256": "20a93907cf84cb5d9b24ee01061c2b9854e60c8aba41d41fa473fe8fd2ed1a1b",
+    "version": "4.9.7",
+    "sha256": "484e7563f210870dd801c637dfd5da8953400ef8cde6ec4de171524c0984425b",
     "sharedEmailHistory": {
       "path": "shared/ha-tools-email-history.js",
       "sha256": "dcb4913c72b86ea9a4b5bb73159cbae75154a5e67987c159582f2b3e83f7eab5",
@@ -39,7 +39,7 @@
   "ha-smart-reports.js": {
     "owner": "MacSiem/ha-smart-reports",
     "path": "ha-smart-reports.js",
-    "version": "4.3.0",
-    "sha256": "d393fbd455d2461ae5a1a38c8a22480573f74b4da6a958c821389bbc5378e612"
+    "version": "4.3.2",
+    "sha256": "8a119a8e84cfa9ba67421a8dfe5cce78b4e56612e67394f1513c0bd7f847436a"
   }
 }

@@ -1,4 +1,4 @@
-/* HA Tools split — ha-energy-email compatibility shim v4.9.6 (2026-12-02) */
+/* HA Tools split — ha-energy-email compatibility shim v4.9.7 (2026-12-04) */
 (function() {
 'use strict';
 
@@ -120,7 +120,7 @@ class HAEnergyEmailShim extends HTMLElement {
 if (!customElements.get(TAG)) customElements.define(TAG, HAEnergyEmailShim);
 
 window.customCards = window.customCards || [];
-if (!window.customCards.some(c => c.type === TAG)) {
+if (!window.customCards.some(c => c && c.type === TAG)) {
   window.customCards.push({ type: TAG, name: 'Energy Email Reports', description: 'Energy usage reports by email (provided by Energy Optimizer).', preview: false });
 }
 

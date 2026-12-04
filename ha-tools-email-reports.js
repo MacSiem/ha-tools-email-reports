@@ -1,10 +1,10 @@
 /* GENERATED FILE — DO NOT EDIT
- * HA Tools Email Reports bundle v4.9.6
- * ha-energy-email.js — MacSiem/ha-tools-email-reports/ha-energy-email.js v4.9.6 sha256:373a7d762637a15f5515d8c47200a626f8394a7b5c62d85d05c3751564ad0ada
- * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.8.2 sha256:20a93907cf84cb5d9b24ee01061c2b9854e60c8aba41d41fa473fe8fd2ed1a1b
- * ha-smart-reports.js — MacSiem/ha-smart-reports/ha-smart-reports.js v4.3.0 sha256:d393fbd455d2461ae5a1a38c8a22480573f74b4da6a958c821389bbc5378e612
+ * HA Tools Email Reports bundle v4.9.7
+ * ha-energy-email.js — MacSiem/ha-tools-email-reports/ha-energy-email.js v4.9.7 sha256:b25e0909df650a0e6da7b88072767027234e1c31696c609b0352a020a7188aa7
+ * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.9.7 sha256:484e7563f210870dd801c637dfd5da8953400ef8cde6ec4de171524c0984425b
+ * ha-smart-reports.js — MacSiem/ha-smart-reports/ha-smart-reports.js v4.3.2 sha256:8a119a8e84cfa9ba67421a8dfe5cce78b4e56612e67394f1513c0bd7f847436a
  */
-/* HA Tools split — ha-energy-email compatibility shim v4.9.6 (2026-12-02) */
+/* HA Tools split — ha-energy-email compatibility shim v4.9.7 (2026-12-04) */
 (function() {
 'use strict';
 
@@ -126,12 +126,12 @@ class HAEnergyEmailShim extends HTMLElement {
 if (!customElements.get(TAG)) customElements.define(TAG, HAEnergyEmailShim);
 
 window.customCards = window.customCards || [];
-if (!window.customCards.some(c => c.type === TAG)) {
+if (!window.customCards.some(c => c && c.type === TAG)) {
   window.customCards.push({ type: TAG, name: 'Energy Email Reports', description: 'Energy usage reports by email (provided by Energy Optimizer).', preview: false });
 }
 
 })();
-/* HA Tools split — ha-log-email v4.8.2 (2026-10-17) — single-tool standalone repo */
+/* HA Tools split — ha-log-email v4.9.7 (2026-12-04) — single-tool standalone repo */
 (function() {
 'use strict';
 
@@ -945,7 +945,7 @@ const LOG_EMAIL_SUPPORT_KEY = 'ha-log-email-support-dismissed';
 const logEmailSupportDismissed = () => { try { return localStorage.getItem(LOG_EMAIL_SUPPORT_KEY) === '1'; } catch (_) { return false; } };
 
 /**
- * HA Log Email Card v4.8.2
+ * HA Log Email Card v4.9.7
  * Send periodic email summaries of HA errors and warnings.
  * Part of HA Tools Panel - Smart Reports
  * Author: Jeff (AI) for MacSiem
@@ -1520,9 +1520,16 @@ class HALogEmail extends HTMLElement {
     if (!str) return str;
     try { return decodeURIComponent(escape(str)); } catch(e) { return str; }
   }
-  set hass(hass) {
+  // Theme luminance reads computed CSS. Only a new HA themes object or selected
+  // theme (or a connection, see connectedCallback) can change it; ordinary state
+  // pushes reuse the same themes reference and must not force style reads.
+  _syncTheme(hass) {
+    this._themeSource = hass?.themes;
+    this._themeSelected = hass?.selectedTheme;
+    this._themeSynced = this.isConnected;
     try {
-      var _bg = (getComputedStyle(this).getPropertyValue('--card-background-color') || getComputedStyle(this).getPropertyValue('--primary-background-color') || '').trim();
+      var _style = getComputedStyle(this);
+      var _bg = (_style.getPropertyValue('--card-background-color') || _style.getPropertyValue('--primary-background-color') || '').trim();
       var _d = false;
       if (_bg) {
         var _h, _r, _g, _b, _m;
@@ -1532,6 +1539,10 @@ class HALogEmail extends HTMLElement {
       } else if (hass && hass.themes) { _d = !!hass.themes.darkMode; }
       this.classList.toggle('bento-dark', _d);
     } catch (e) {}
+  }
+
+  set hass(hass) {
+    if (!this._themeSynced || this._themeSource !== hass?.themes || this._themeSelected !== hass?.selectedTheme) this._syncTheme(hass);
 
     const previous = this._hass;
     const oldContext = this._dataContext || (previous ? this._captureLogContext(previous) : null);
@@ -1586,8 +1597,32 @@ class HALogEmail extends HTMLElement {
       this._firstRender = true;
       this._render();
     } else if (identityChanged || !hass || languageChanged || formatChanged) this._render();
-    else if (previousAdmin !== hass?.user?.is_admin || this._activeTab === 'schedule') this._render();
+    else if (previousAdmin !== hass?.user?.is_admin) this._render();
+    else if (this._activeTab === 'schedule') this._syncScheduleLive();
     this._ensureInitialLogData();
+  }
+
+  // Home Assistant values shown on the Schedule tab. Everything else there comes
+  // from the schedule controller, which requests its own re-render on change.
+  _scheduleLiveSignature() {
+    const states = this._hass?.states || {};
+    return JSON.stringify([this._hasHaToolsEmail(),
+      ...['daily', 'weekly'].map(c => { const entity = states['automation.ha_tools_log_email_' + c]; return entity ? String(entity.state) : null; })]);
+  }
+
+  // Ordinary hass pushes keep the Schedule tab's DOM, focus and input drafts.
+  // Re-render only when a value it shows changes; refresh relative next-fire
+  // texts in place.
+  _syncScheduleLive() {
+    if (!this.shadowRoot || this._scheduleLiveKey === undefined) return;
+    if (this._scheduleLiveSignature() !== this._scheduleLiveKey) { this._render(); return; }
+    const rows = this._serverSchedules.model().rows.filter(row => row.kind === 'log_digest');
+    for (const node of this.shadowRoot.querySelectorAll('[data-schedule-next-fire]')) {
+      const row = rows[Number(node.dataset.scheduleNextFire)];
+      if (!row) continue;
+      const markup = this._nextFireMarkup(row);
+      if (node.dataset.markup !== markup) { node.innerHTML = markup; node.dataset.markup = markup; }
+    }
   }
 
   get _t() {
@@ -2372,7 +2407,7 @@ class HALogEmail extends HTMLElement {
         <p>${tr('Strefa', 'Timezone')}: ${_esc(row.timezone || tr('Podąża za HA', 'Follows HA'))}; ${tr('efektywna', 'effective')}: ${_esc(row.effective_timezone || tr('Brak danych', 'No data'))}</p>
         ${row.cadence === 'weekly' ? `<p>${tr('Dzień tygodnia', 'Weekday')}: ${_esc(days[row.weekday ?? 0])}</p>` : ''}
         ${row.cadence === 'monthly' ? `<p>${tr('Dzień miesiąca', 'Day of month')}: ${_esc(row.month_day ?? 1)}</p>` : ''}
-        <p>${tr('Następny termin z serwera', 'Next fire from server')}: ${this._nextFireMarkup(row)}</p>
+        <p>${tr('Następny termin z serwera', 'Next fire from server')}: ${(markup => `<span data-schedule-next-fire="${i}" data-markup="${_esc(markup)}">${markup}</span>`)(this._nextFireMarkup(row))}</p>
         <details data-log-disclosure-key="next-${_esc(row.id)}"><summary>${tr('Szczegóły terminu', 'Time details')}</summary>
           <p>${tr('Surowy termin z serwera', 'Raw server instant')}: ${_esc(row.next_fire || tr('Brak danych', 'No data'))}</p>
           <p>${tr('Strefa kalendarza serwera', 'Server calendar timezone')}: ${_esc(row.effective_timezone || tr('Brak danych', 'No data'))}</p></details>
@@ -2618,6 +2653,7 @@ class HALogEmail extends HTMLElement {
       tabContent = this._renderRetainedLogs();
     } else if (this._activeTab === 'schedule') {
       this._serverSchedules.ensureRead();
+      this._scheduleLiveKey = this._scheduleLiveSignature();
       tabContent = this._renderServerSchedules() + `<section aria-label="${this._t.smtpService}"><div class="section-header">${this._t.smtpService}</div>${smtpHtml}</section>`;
     } else if (this._activeTab === 'preview') {
       const m = this._mailPreview.model();
@@ -3309,6 +3345,7 @@ ${_LOG_RECORD_CSS}
   }
 
   connectedCallback() {
+    this._syncTheme(this._hass);
     this._bindEmailContext();
     // Lovelace can reattach the same card without assigning hass again.
     this._attemptHistory.setContext(this._hass);
@@ -3353,7 +3390,7 @@ ${_LOG_RECORD_CSS}
 if (!customElements.get('ha-log-email')) customElements.define('ha-log-email', HALogEmail);
 
 window.customElements.whenDefined('ha-log-email').then(() => {
-  console.log('[ha-log-email] v4.8.2 registered');
+  console.log('[ha-log-email] v4.9.7 registered');
 });
 
 class HaLogEmailEditor extends HTMLElement {
@@ -3436,17 +3473,28 @@ if (!customElements.get('ha-log-email-editor')) { customElements.define('ha-log-
 })();
 
 window.customCards = window.customCards || [];
-window.customCards.push({ type: 'ha-log-email', name: 'Log Email Summary', description: 'Email digest of HA errors and warnings', preview: false });
+if (!window.customCards.some(c => c && c.type === 'ha-log-email')) window.customCards.push({ type: 'ha-log-email', name: 'Log Email Summary', description: 'Email digest of HA errors and warnings', preview: false });
 /**
  * Home Assistant Smart Reports Card
  * Recorder-backed energy reports, automation statistics, and system overview.
- * Version: 4.3.0
+ * Version: 4.3.2
  */
 
 (function registerHASmartReports() {
   'use strict';
 
-  if (customElements.get('ha-smart-reports')) return;
+  const SMART_REPORTS_VERSION = '4.3.2';
+  const existingSmartReports = customElements.get('ha-smart-reports');
+  if (existingSmartReports) {
+    // The first definition wins for the browser session. Say so once when another
+    // resource (for example the Email & Reports bundle) supplied a different build.
+    const other = typeof existingSmartReports.version === 'string' ? existingSmartReports.version : null;
+    if (other !== SMART_REPORTS_VERSION && !window.__haSmartReportsDuplicateWarned) {
+      window.__haSmartReportsDuplicateWarned = true;
+      console.warn(`Smart Reports ${SMART_REPORTS_VERSION} was not loaded: <ha-smart-reports> is already defined by another resource (version ${other || 'unknown, possibly bundled by HA Tools — Email & Reports'}). Keep one Smart Reports resource or update both products, then reload the browser.`);
+    }
+    return;
+  }
 
   // BEGIN mirror shared/ha-tools-energy-tariff.js
 
@@ -4420,8 +4468,14 @@ function createTariffHostV3({ card, kind, createModel, legacyProfile, createSett
 
   // END mirror shared/ha-tools-tariff-host.js
 
-  const VERSION = '4.3.0';
+  const VERSION = '4.3.2';
   const VALID_PERIODS = new Set(['1d', '7d', '30d']);
+  // Recorder long-term statistics are hourly and compiled shortly after each full hour.
+  // Background (hass-driven) refreshes reread them once per hour bucket plus one
+  // settle read; source preferences and metadata are reused for a short time.
+  const ENERGY_SETTLE_MS = 5 * 60000;
+  const ENERGY_SOURCE_CACHE_MS = 5 * 60000;
+  const ENERGY_SOURCE_CACHE_TYPES = new Set(['energy/get_prefs', 'energy/info', 'recorder/get_statistics_metadata']);
   const ENERGY_UNITS = new Set(['Wh', 'kWh', 'MWh']);
 
   const PL = Object.freeze({
@@ -7489,6 +7543,8 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       this._refreshTimer = null;
       this._refreshThrottleMs = 10000;
       this._lastRefreshStartedAt = 0;
+      this._energyLoadedAt = null;
+      this._energySourceCache = new Map();
       this._energyRequestGeneration = 0;
       this._energyViewState = { status: 'idle' };
       this._now = () => new Date();
@@ -7549,18 +7605,47 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       if (languageChanged) this._exportDialog?.cancel();
       if (this._config.energy_cost_mode === 'configured_tariff') this._tariffController().reset();
       else this._tariffGuard?.observe();
-      this._syncTheme();
+      // Theme luminance reads computed CSS. Only a new HA themes object or selected
+      // theme (or a first connection, see connectedCallback) can change it; ordinary
+      // state pushes reuse the same themes reference and must not force style reads.
+      if (!this._themeSynced || this._themeSource !== hass?.themes || this._themeSelected !== hass?.selectedTheme) this._syncTheme();
       this._syncSupport();
       if(this._scaffoldRendered){this.shadowRoot.querySelector('[data-smart-access-settings]').hidden=!this._canManageAccess()||this._simpleReport();if(this._activeTab==='config')this._renderAccessSettings();this._syncVariantChrome();}
       if (languageChanged && this._scaffoldRendered) {
         this._syncLabels();
         this._syncTabs();
       }
-      if (this._connected && hass) this._scheduleRefresh(false);
+      if (this._connected && hass && this._backgroundRefreshDue()) this._scheduleRefresh(false);
+    }
+
+    _backgroundRefreshDue() {
+      // State changes never reread unchanged hourly Recorder buckets. Explicit actions
+      // (tabs, periods, config, Retry, reconnect) still refresh immediately.
+      if (this._activeTab !== 'energy' || this._analysisMode === 'calendar') return true;
+      const state = this._energyViewState, loadedAt = this._energyLoadedAt;
+      if (!state || !['ready', 'partial', 'no_data'].includes(state.status) || !state.period || !Number.isFinite(loadedAt)) return true;
+      let period;
+      try { period = this._periodDescriptor(); } catch (_) { return true; }
+      if (period.key !== state.period.key || period.start !== state.period.start || period.end !== state.period.end || period.time_zone !== state.period.time_zone) return true;
+      const settledAt = Date.parse(period.end) + ENERGY_SETTLE_MS, now = this._now().getTime();
+      return loadedAt < settledAt && now >= settledAt;
+    }
+
+    _cachedEnergySourceRead(payload, read) {
+      if (!ENERGY_SOURCE_CACHE_TYPES.has(payload?.type)) return read(payload);
+      const key = JSON.stringify(payload), now = this._now().getTime(), hit = this._energySourceCache.get(key);
+      if (hit && now >= hit.at && now - hit.at < ENERGY_SOURCE_CACHE_MS) return hit.value;
+      const value = Promise.resolve().then(() => read(payload)), entry = { at: now, value };
+      this._energySourceCache.set(key, entry);
+      // Failures (including not_found prefs and permission errors) are never reused.
+      value.catch(() => { if (this._energySourceCache.get(key) === entry) this._energySourceCache.delete(key); });
+      return value;
     }
 
     _clearMeasuredEnergySource(allViews = false) {
       this._energyReportConfig = null;
+      this._energyLoadedAt = null;
+      this._energySourceCache.clear();
       this._tariffPricingContext = null;
       this._deviceQuery = '';
       this._costSelectedDay = null;
@@ -7620,6 +7705,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       if(initial&&this._simpleReport()){this._simpleFullTab=this._activeTab;if(this._config.show_energy)this._activeTab='energy';}
       this._observeReviewedExportSource();
       this._tariffGuard?.observe();
+      this._energySourceCache.clear();
       if (this._scaffoldRendered) {
         this._syncSupport();
         this._invalidateEnergyRequest();
@@ -7631,6 +7717,8 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
     getCardSize() { return this._simpleReport()?(this._config.variant==='tile'?1:4):5; }
 
     getGridOptions() { return this._simpleReport()?{columns:this._config.variant==='tile'?6:12,rows:this.getCardSize(),min_rows:1,min_columns:6}:{ columns: 12, min_rows: 3, min_columns: 6 }; }
+
+    static get version() { return VERSION; }
 
     static getStubConfig() { return { title: 'Smart Reports', energy_source_mode: 'dashboard',variant:'compact' }; }
 
@@ -7646,7 +7734,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
           .report-views{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.report-views [aria-selected="true"]{border-color:var(--sr-primary);color:var(--sr-primary);font-weight:650}.bar-chart{display:grid;gap:12px}.chart-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px}.chart-row.child{margin-left:20px}.bar-track{grid-column:1/-1;height:9px;background:var(--sr-border);border-radius:5px;overflow:hidden}.bar-fill{background:var(--sr-primary);height:100%;border-radius:4px}.chart-row small{grid-column:1/-1}.daily-history{display:grid;gap:12px;min-width:0;margin-top:14px}.daily-history h3,.daily-history p{overflow-wrap:anywhere}.daily-list{display:grid;gap:8px}.daily-day{display:grid;gap:6px;width:100%;text-align:left;line-height:1.4}.daily-day[aria-pressed="true"]{border-color:var(--sr-primary);box-shadow:inset 3px 0 var(--sr-primary)}.daily-label{font-size:12px;color:var(--sr-muted)}.daily-value{font-size:16px;font-variant-numeric:tabular-nums}.daily-coverage{font-size:12px;color:var(--sr-muted)}.daily-track{display:block;height:9px;background:var(--sr-border);border-radius:4px;overflow:hidden}.daily-track .bar-fill{display:block;min-width:0}.daily-day[data-availability="partial"] .bar-fill{background:repeating-linear-gradient(135deg,var(--sr-primary) 0 4px,var(--sr-border) 4px 7px)}.daily-day[data-availability="no_data"] .daily-track{background:repeating-linear-gradient(135deg,transparent 0 4px,var(--sr-border) 4px 7px)}.daily-detail{border:1px solid var(--sr-border);border-left:3px solid var(--sr-primary);border-radius:10px;padding:12px;display:grid;gap:8px;overflow-wrap:anywhere;line-height:1.5}.daily-detail h4{margin:0}.daily-detail p{font-size:14px}.cost-source{font-size:14px;line-height:1.6;margin-top:8px;overflow-wrap:anywhere}.report-context{margin-bottom:0;line-height:1.6;font-size:14px;overflow-wrap:anywhere}.report-context-details{margin-bottom:14px}.report-context-details summary{font-size:14px}.report-context-details p{font-size:12px;line-height:1.6;overflow-wrap:anywhere}summary{cursor:pointer;overflow-wrap:anywhere;min-height:44px;display:flex;align-items:center;padding:8px 0}.daily-history:focus-visible,summary:focus-visible{outline:2px solid var(--sr-primary);outline-offset:2px}
           .tariff-evidence{display:grid;gap:12px;min-width:0}.tariff-evidence p,.tariff-evidence h4{overflow-wrap:anywhere}.tariff-day-chart{display:grid;gap:8px;margin-top:12px}.tariff-day-chart h4{margin:0;font-size:14px}.tariff-day{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;min-height:64px;min-width:44px;max-width:100%;padding:10px 12px;border:1px solid var(--sr-border);border-radius:10px;background:var(--sr-card);color:var(--sr-text);text-align:left;font:inherit}.tariff-day[aria-pressed=true]{border-color:var(--sr-primary);outline:1px solid var(--sr-primary)}.tariff-day strong{overflow-wrap:anywhere}.tariff-day small{grid-column:1/-1;color:var(--sr-muted);font-size:12px}.tariff-day-track{grid-column:1/-1;position:relative;height:8px;background:var(--sr-border);border-radius:4px;overflow:hidden}.tariff-day-track.signed{background:linear-gradient(to right,var(--sr-border) calc(50% - 1px),var(--sr-text) 50%,var(--sr-border) calc(50% + 1px))}.tariff-day-fill{position:absolute;top:0;height:100%;background:var(--sr-primary);border-radius:3px}.tariff-day[data-availability=partial] .tariff-day-fill{background:repeating-linear-gradient(135deg,var(--sr-primary) 0 4px,var(--sr-border) 4px 7px)}.tariff-day[data-availability=gap] .tariff-day-track{background:repeating-linear-gradient(135deg,transparent 0 4px,var(--sr-border) 4px 7px)}.tariff-pagination{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.tariff-pagination span{flex:1;min-width:0}.tariff-evidence button{min-height:44px;min-width:44px;white-space:normal;overflow-wrap:anywhere}.tariff-data-row{border:1px solid var(--sr-border);border-radius:10px;padding:12px;margin-top:8px;min-width:0;overflow-wrap:anywhere}.tariff-data-row h4{font-size:14px;margin:0 0 8px}.tariff-data-row dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:6px 12px;margin:0;font-size:14px}.tariff-data-row dt{color:var(--sr-muted)}.tariff-data-row dd{margin:0}.tariff-day:focus-visible{outline:3px solid var(--sr-primary);outline-offset:2px}
           .device-report-details>summary:before{content:'▸';margin-right:8px}.device-report-details[open]>summary:before{content:'▾'}.device-total-note{border:1px solid var(--sr-border);border-radius:10px;padding:10px;overflow-wrap:anywhere}
-          .device-search-form{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:14px 0}.device-search-form label{flex:1;min-width:min(100%,180px);display:grid;gap:6px;font-size:14px}.device-search{width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--sr-border);border-radius:9px;background:var(--sr-card);color:var(--sr-text);font:inherit}.device-search-clear{min-height:44px;min-width:44px}.device-search:focus-visible{outline:2px solid var(--sr-primary);outline-offset:2px}.device-search-count,.device-export-note{overflow-wrap:anywhere;line-height:1.5}.chart-row small{overflow-wrap:anywhere}
+          .device-search-form{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:14px 0}.device-search-form label{flex:1;min-width:min(100%,180px);display:grid;gap:6px;font-size:14px}.device-search{width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--sr-border);border-radius:9px;background:var(--sr-card);color:var(--sr-text);font:inherit}.device-search-clear{min-height:44px;min-width:44px;flex:0 0 auto;overflow-wrap:break-word}.device-search:focus-visible{outline:2px solid var(--sr-primary);outline-offset:2px}.device-search-count,.device-export-note{overflow-wrap:anywhere;line-height:1.5}.chart-row small{overflow-wrap:anywhere}
           button,select,input:not([type="checkbox"]),summary,.fixed-link,.donate-section a{min-height:44px!important;min-width:44px;max-width:100%;box-sizing:border-box}
           button,select{font:inherit;white-space:normal;overflow-wrap:anywhere}summary,.fixed-link,.donate-section a{display:flex;align-items:center}
           button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid var(--sr-primary)!important;outline-offset:2px}
@@ -7739,6 +7827,9 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
     _syncTheme() {
       let dark = Boolean(this._hass && this._hass.themes && this._hass.themes.darkMode);
       const surface = this.shadowRoot.querySelector('.card');
+      this._themeSource = this._hass?.themes;
+      this._themeSelected = this._hass?.selectedTheme;
+      this._themeSynced = Boolean(this.isConnected && surface);
       if (this.isConnected && surface) {
         // HA custom themes can be dark while themes.darkMode remains false.
         // Reading the rendered surface also resolves aliases and CSS color syntax.
@@ -8385,20 +8476,21 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       const pairedPeriod = compare ? this._previousPeriodDescriptor(period) : null;
       const current = () => this._isCurrentEnergyRequest(generation) && exportAssociation === this._observeReviewedExportSource() && (!compare || this._tariffGuard.current(ticket));
       const read = payload => compare ? this._tariffGuard.call(ticket, payload) : requestCall.call(requestHass,payload);
+      const sourceRead = payload => this._cachedEnergySourceRead(payload, read), startedAt = this._now().getTime();
       const mode = this._config.energy_source_mode === 'explicit' ? 'explicit' : 'energy_dashboard';
       const previous = this._energyViewState;
       const reportConfig = JSON.stringify([this._config.energy_source_mode, this._config.energy_total_statistics, this._config.energy_device_statistics, this._config.energy_cost_statistics, this._config.energy_entity, this._config.energy_price, this._config.currency, this._config.energy_cost_mode, this._config.tariff_profile, compare]);
       const sameWindow = this._energyReportConfig === reportConfig && previous && ['ready', 'partial', 'no_data'].includes(previous.status) && previous.source_mode === mode && previous.period && previous.period.key === period.key && previous.period.start === period.start && previous.period.end === period.end && previous.period.time_zone === period.time_zone;
       if (!sameWindow) this._setEnergyViewState({ status: 'loading', period, source_mode: mode, total: { value: null, unit: 'kWh', source_statistic_ids: [] }, cost: { value: null, currency: null, method: 'unavailable', rate: null, source_statistic_ids: [], reason: 'loading' }, devices: [], warnings: [] });
       try {
-        const selection = mode === 'explicit' ? this._explicitSources() : await this._dashboardSources(generation, read);
+        const selection = mode === 'explicit' ? this._explicitSources() : await this._dashboardSources(generation, sourceRead);
         if (!selection || !current()) return;
         if (selection.totals.length === 0) {
           this._setEnergyViewState({ status: 'not_configured', period, source_mode: selection.source_mode, total: { value: null, unit: 'kWh', source_statistic_ids: [] }, cost: { value: null, currency: null, method: 'unavailable', rate: null, source_statistic_ids: [], reason: 'not_configured' }, devices: [], total_sources: [], cost_sources: [], warnings: [...(selection.warnings || [])] });
           return;
         }
         const ids = selection.ordered.map((source) => source.statistic_id);
-        const metadataResponse = await read({ type: 'recorder/get_statistics_metadata', statistic_ids: ids });
+        const metadataResponse = await sourceRead({ type: 'recorder/get_statistics_metadata', statistic_ids: ids });
         if (!current()) return;
         const statisticsResponse = new Date(period.end) <= new Date(period.start) ? {} : await read({ type: 'recorder/statistics_during_period', start_time: period.start, end_time: period.end, statistic_ids: ids, period: 'hour', types: ['change'] });
         if (!current()) return;
@@ -8431,6 +8523,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
         this._tariffPricingContext = this._config.energy_cost_mode === 'configured_tariff' ? { generation, period, roots: selection.totals, statistics: statisticsById, metadata: metadataById,
           ...(compare ? { selection, pairedPeriod: comparisonDescriptor, priorStatistics } : {}) } : null;
         this._energyReportConfig = reportConfig;
+        this._energyLoadedAt = startedAt;
         this._setEnergyViewState(state);
       } catch (error) {
         if (current()) this._setEnergyViewState(this._errorState(error, period));
@@ -9322,7 +9415,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       if (state.status === 'error') {
         const block = this._stateBlock('Couldn’t load energy statistics.', 'The previous period is not shown as current data.', 'error', 'alert');
         const details = document.createElement('details'); const summary = document.createElement('summary'); summary.textContent = this._t('Technical details'); const code = document.createElement('code'); code.textContent = state.code == null ? 'unknown_error' : String(state.code); details.append(summary, code); block.appendChild(details);
-        const retry = document.createElement('button'); retry.type = 'button'; retry.dataset.reportControl = 'retry'; retry.className = 'action'; retry.textContent = this._t('Retry'); retry.addEventListener('click', () => this._scheduleRefresh(true), { once: true }); block.appendChild(retry); container.appendChild(block); return;
+        const retry = document.createElement('button'); retry.type = 'button'; retry.dataset.reportControl = 'retry'; retry.className = 'action'; retry.textContent = this._t('Retry'); retry.addEventListener('click', () => { this._energySourceCache.clear(); this._scheduleRefresh(true); }, { once: true }); block.appendChild(retry); container.appendChild(block); return;
       }
       if (!['ready', 'partial', 'no_data'].includes(state.status)) return;
       const period = state.period || {}; const context = document.createElement('p'); context.className = 'muted report-context';
@@ -9837,10 +9930,10 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
   customElements.define('ha-smart-reports', HASmartReports);
   customElements.define('ha-smart-reports-editor', HASmartReportsEditor);
   window.customCards = window.customCards || [];
-  if (!window.customCards.some((card) => card.type === 'ha-smart-reports')) window.customCards.push({ type: 'ha-smart-reports', name: 'Smart Reports', description: 'Recorder-backed energy, automation, and system reports', preview: true, documentationURL: 'https://github.com/MacSiem/ha-smart-reports' });
+  if (!window.customCards.some((card) => card && card.type === 'ha-smart-reports')) window.customCards.push({ type: 'ha-smart-reports', name: 'Smart Reports', description: 'Recorder-backed energy, automation, and system reports', preview: true, documentationURL: 'https://github.com/MacSiem/ha-smart-reports' });
   console.info(`%c HA-SMART-REPORTS %c v${VERSION} `, 'color: white; background: #2563eb; font-weight: 700;', 'color: #2563eb; background: #dbeafe;');
 })();
 
-console.info('%c HA Tools — Email & Reports %c v4.9.6 — Log Email + Smart Reports (+ Energy Email compatibility)',
+console.info('%c HA Tools — Email & Reports %c v4.9.7 — Log Email + Smart Reports (+ Energy Email compatibility)',
   'background:#3b82f6;color:#fff;font-weight:bold;padding:2px 6px;border-radius:4px 0 0 4px;',
   'background:#e0f2fe;color:#1e40af;font-weight:bold;padding:2px 6px;border-radius:0 4px 4px 0;');

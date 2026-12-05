@@ -1,6 +1,6 @@
 # Changelog — HA Tools — Email & Reports
 
-## 4.9.7 (Unreleased)
+## 4.9.7 (2026-12-05)
 
 - Bundle Smart Reports 4.3.2, byte-identical to the standalone Smart Reports release, which is the primary home of that card. Earlier 4.9.x bundles contained an older Smart Reports copy labelled 4.3.0. Calendar improvements that first shipped in that copy (known readings, matched comparison, fixed fees kept separate, data gaps, missing grid meter notice, known readings in exports) are part of Smart Reports 4.3.2, which also reads Recorder statistics less often and avoids theme re-checks on every update. It also keeps its message steady when the Energy Dashboard is not configured instead of flashing **Loading** on state changes.
 - Log Email no longer rebuilds the Schedule tab on every Home Assistant update. Fields you are editing, focus and open sections stay put; legacy automation states and next-run times still update.

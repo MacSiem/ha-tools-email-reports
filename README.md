@@ -1,6 +1,6 @@
 # 📧 HA Tools — Email & Reports
 
-![Preview](banner.png)
+![Email Reports — scheduled Home Assistant reports by email](banner.png)
 
 Error/warning log-digest emails and a Recorder-backed dashboard report in one
 HACS plugin. The log card sends through the separate **HA Tools Email**

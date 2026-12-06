@@ -35,14 +35,46 @@ function loadSources() {
   });
 }
 
-export function buildBundle() {
-  const sources = loadSources();
-  const provenance = sources.map(({ name, entry }) => ` * ${name} — ${entry.owner}/${entry.path} v${entry.version} sha256:${entry.sha256}`).join('\n');
-  const header = `/* GENERATED FILE — DO NOT EDIT\n * HA Tools Email Reports bundle v4.9.7\n${provenance}\n */\n`;
-  return `${header}${sources.map((source) => source.contents).join('\n')}\n${footer}`;
+// DB1 card layout module (ha-tools-shared). Each card source keeps its own copy for
+// standalone use; the bundle holds it once, in a closure shared by all sources,
+// so it never becomes a window global and cannot clash with another bundle's copy.
+const layoutPath = 'shared/ha-tools-card-layout.js';
+const layoutMarker = '// HA_CARD_LAYOUT_START';
+
+export function cardLayoutBlock() {
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const raw = fs.readFileSync(path.join(root, layoutPath));
+  const expected = manifest['ha-log-email.js']?.sharedCardLayout;
+  const provenance = { path: layoutPath, version: '1.0.0', sha256: digest(raw) };
+  if (JSON.stringify(expected) !== JSON.stringify(provenance)) throw new Error('card layout provenance mismatch: run node scripts/sync-email-schedules.cjs --write');
+  const inline = raw.toString('utf8').split('// Node tests use the canonical factory;')[0].trimEnd();
+  return `// Provenance: ha-tools-shared shared/ha-tools-card-layout.js ${provenance.version} SHA256 ${provenance.sha256}\n${layoutMarker}\n${inline}\n// HA_CARD_LAYOUT_END\n`;
 }
 
-try {
+// The bundled form of a source: its card layout copy removed (it must be the exact shared block).
+export function withoutCardLayout(name, contents, block) {
+  const copies = contents.split(layoutMarker).length - 1;
+  if (copies === 0) {
+    if (name === 'ha-log-email.js') throw new Error('ha-log-email.js must carry the card layout block');
+    return contents;
+  }
+  const at = contents.indexOf(block);
+  if (copies !== 1 || at < 0) throw new Error(`card layout copy in ${name} does not match ${layoutPath}`);
+  return contents.slice(0, at) + contents.slice(at + block.length);
+}
+
+export function buildBundle() {
+  const sources = loadSources();
+  const block = cardLayoutBlock();
+  const provenance = sources.map(({ name, entry }) => ` * ${name} — ${entry.owner}/${entry.path} v${entry.version} sha256:${entry.sha256}`).join('\n');
+  const header = `/* GENERATED FILE — DO NOT EDIT\n * HA Tools Email Reports bundle v4.9.7\n${provenance}\n */\n`;
+  const body = sources.map(({ name, contents }) => withoutCardLayout(name, contents, block)).join('\n');
+  const bundle = `${header}(function() {\n${block}${body}\n})();\n${footer}`;
+  if (bundle.split(layoutMarker).length !== 2 || bundle.split('function createCardLayoutV1(').length !== 2) throw new Error('the bundle must hold exactly one card layout block');
+  return bundle;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) try {
   const expected = buildBundle();
   if (process.argv.includes('--check')) {
     const current = fs.readFileSync(outputPath, 'utf8');

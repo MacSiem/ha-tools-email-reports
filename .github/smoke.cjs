@@ -77,10 +77,16 @@ const delay = (ms) => new Promise(r => setTimeout(r, ms));
   const bundle = fs.readFileSync(path.join(ROOT, 'ha-tools-email-reports.js'), 'utf8');
   for (const sourceName of ['ha-energy-email.js', 'ha-log-email.js', 'ha-smart-reports.js']) {
     const source = fs.readFileSync(path.join(ROOT, sourceName), 'utf8');
-    if (!bundle.includes(source)) {
+    // The bundle holds the shared card layout module once, so each source is bundled without its own copy.
+    const bundled = source.replace(/^\/\/ Provenance: ha-tools-shared shared\/ha-tools-card-layout\.js [^\n]*\n\/\/ HA_CARD_LAYOUT_START\n[\s\S]*?\n\/\/ HA_CARD_LAYOUT_END\n/m, '');
+    if (!bundle.includes(bundled)) {
       console.error('smoke: source/bundle parity mismatch: ' + sourceName);
       process.exit(1);
     }
+  }
+  if (bundle.split('// HA_CARD_LAYOUT_START').length !== 2 || bundle.split('function createCardLayoutV1(').length !== 2) {
+    console.error('smoke: the bundle must hold the card layout module exactly once');
+    process.exit(1);
   }
   if (!targets.length) { console.log('smoke: no custom elements found — skipping'); process.exit(0); }
   let pass = 0; const fail = [];

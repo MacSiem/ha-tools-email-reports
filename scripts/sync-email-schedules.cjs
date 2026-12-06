@@ -24,6 +24,22 @@ for (const [modulePath, marker, property] of [
   else if (next !== text || JSON.stringify(manifest['ha-log-email.js'][property]) !== JSON.stringify(provenance)) throw new Error('Factory parity failed: ' + marker);
   text = next;
 }
+// DB1 card layout: a byte copy of ha-tools-shared between HA_CARD_LAYOUT markers,
+// with the source version and hash on the provenance line above them.
+{
+  const layoutPath = 'shared/ha-tools-card-layout.js';
+  const raw = fs.readFileSync(path.join(root, layoutPath));
+  const inline = raw.toString('utf8').split('// Node tests use the canonical factory;')[0].trimEnd();
+  const provenance = {path: layoutPath, version: '1.0.0', sha256: digest(raw)};
+  const pattern = /^\/\/ Provenance: ha-tools-shared shared\/ha-tools-card-layout\.js \S+ SHA256 \S+\n\/\/ HA_CARD_LAYOUT_START\n[\s\S]*?\/\/ HA_CARD_LAYOUT_END$/gm;
+  const found = text.match(pattern) || [];
+  if (found.length !== 1) throw new Error('Expected one card layout block');
+  const block = `// Provenance: ha-tools-shared shared/ha-tools-card-layout.js ${provenance.version} SHA256 ${provenance.sha256}\n// HA_CARD_LAYOUT_START\n${inline}\n// HA_CARD_LAYOUT_END`;
+  const next = text.replace(pattern, () => block);
+  if (process.argv.includes('--write')) manifest['ha-log-email.js'].sharedCardLayout = provenance;
+  else if (next !== text || JSON.stringify(manifest['ha-log-email.js'].sharedCardLayout) !== JSON.stringify(provenance)) throw new Error('Card layout parity failed');
+  text = next;
+}
 if (process.argv.includes('--write')) {
   fs.writeFileSync(targetPath, text);
   manifest['ha-log-email.js'].sha256 = digest(text);

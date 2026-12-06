@@ -9,7 +9,7 @@
     "owner": "MacSiem/ha-tools-email-reports",
     "path": "ha-log-email.js",
     "version": "4.9.7",
-    "sha256": "a630556c91e237a0be2f66f2b67be7aeb0d84a592f32b35306dc9d6d6f66c863",
+    "sha256": "589150e9c741adaea5fe76a8bcb12d32069807f86dd2d9ff37943ac7c54c972a",
     "sharedEmailHistory": {
       "path": "shared/ha-tools-email-history.js",
       "sha256": "dcb4913c72b86ea9a4b5bb73159cbae75154a5e67987c159582f2b3e83f7eab5",
@@ -34,6 +34,11 @@
       "path": "shared/ha-tools-lists.js",
       "sha256": "f669abcd1c151f99ff2bee1ba93ba508aef1ce93b1fcb7b1cb3a91cf7973296d",
       "inlineSha256": "d4dd8f9addce340cc288db0385d6ac8d5a8dfe0c5c19381e18a89702d2da14ab"
+    },
+    "sharedCardLayout": {
+      "path": "shared/ha-tools-card-layout.js",
+      "version": "1.0.0",
+      "sha256": "63c748d9cce9dd07af85b92c508cb720ab616bd8aff2348e3fa59c0c72299617"
     }
   },
   "ha-smart-reports.js": {

@@ -61,6 +61,8 @@ jobs:
         run: python3 -m unittest discover -s tests -p 'test_*.py'
       - name: Deterministic bundle gate
         run: node scripts/build-bundle.mjs --check
+      - name: Vendored shared modules gate (schedules, ui, lists, card layout)
+        run: node scripts/sync-email-schedules.cjs --check && node scripts/sync-email-history.cjs --check
       - name: Advisory HA frontend review hints
         continue-on-error: true
         run: |

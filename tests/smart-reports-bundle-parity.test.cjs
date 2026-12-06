@@ -19,7 +19,8 @@ const SOURCE_NAMES = ['ha-energy-email.js', 'ha-log-email.js', 'ha-smart-reports
 function fixtureRepo() {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'smart-reports-bundle-'));
   fs.mkdirSync(path.join(directory, 'scripts'));
-  for (const relative of [...SOURCE_NAMES, 'generated-sources.json', 'ha-tools-email-reports.js', 'scripts/build-bundle.mjs']) {
+  fs.mkdirSync(path.join(directory, 'shared'));
+  for (const relative of [...SOURCE_NAMES, 'generated-sources.json', 'ha-tools-email-reports.js', 'scripts/build-bundle.mjs', 'shared/ha-tools-card-layout.js']) {
     fs.copyFileSync(path.join(ROOT, relative), path.join(directory, relative));
   }
   return directory;
@@ -91,9 +92,17 @@ test('vendored Smart Reports matches its declared source digest and optional can
 test('bundle contains each source exactly once and --check is clean', () => {
   const bundle = fs.readFileSync(BUNDLE, 'utf8');
   for (const name of ['ha-energy-email.js', 'ha-log-email.js', 'ha-smart-reports.js']) {
-    const source = fs.readFileSync(path.join(ROOT, name), 'utf8').trimEnd();
+    // Each source is bundled without its own card layout copy; the bundle holds that module once.
+    const source = fs.readFileSync(path.join(ROOT, name), 'utf8').trimEnd()
+      .replace(/^\/\/ Provenance: ha-tools-shared shared\/ha-tools-card-layout\.js [^\n]*\n\/\/ HA_CARD_LAYOUT_START\n[\s\S]*?\n\/\/ HA_CARD_LAYOUT_END\n/m, '');
     assert.equal(occurrences(bundle, source), 1, name);
   }
+  const layout = fs.readFileSync(path.join(ROOT, 'shared/ha-tools-card-layout.js'));
+  const sha = crypto.createHash('sha256').update(layout).digest('hex');
+  assert.equal(occurrences(bundle, '// HA_CARD_LAYOUT_START'), 1);
+  assert.equal(occurrences(bundle, 'function createCardLayoutV1('), 1);
+  assert.equal(occurrences(bundle, `// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.0 SHA256 ${sha}\n// HA_CARD_LAYOUT_START\n${layout.toString('utf8').split('// Node tests use the canonical factory;')[0].trimEnd()}\n// HA_CARD_LAYOUT_END\n`), 1);
+  assert.equal(sha, MANIFEST['ha-log-email.js'].sharedCardLayout.sha256);
   const result = spawnSync(process.execPath, ['scripts/build-bundle.mjs', '--check'], { cwd: ROOT, encoding: 'utf8' });
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
 });
@@ -223,4 +232,19 @@ test('generated bundle handles missing Energy preferences without hiding Recorde
 
 for(const [label,files]of [['standalone',[VENDORED]],['bundle',[BUNDLE]],['bundle first',[BUNDLE,VENDORED]],['standalone first',[VENDORED,BUNDLE]]])test(`active ${label} Smart exposes calendar and independent Recorder entry`,()=>{
  const result=loadOrder(files);try{const w=result.dom.window,card=w.document.createElement('ha-smart-reports');w.document.body.append(card);assert.ok(card.shadowRoot.querySelector('[data-smart-analysis="calendar"]'),'winning custom element must implement the current calendar consumer');assert.ok(card.shadowRoot.querySelector('[data-smart-analysis="recorded"]'));assert.equal(card.shadowRoot.querySelector('#periodSelect').value,'7d');assert.equal(result.smartMetadataCount,1);}finally{result.dom.window.close();}
+});
+
+test('DB1 builder rejects a card layout copy that differs from the shared module', () => {
+  const directory = fixtureRepo();
+  const target = path.join(directory, 'ha-log-email.js');
+  const tampered = fs.readFileSync(target, 'utf8').replace('const MAX_QUICK_ACTIONS = 3;', 'const MAX_QUICK_ACTIONS = 4;');
+  fs.writeFileSync(target, tampered);
+  const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'generated-sources.json'), 'utf8'));
+  manifest['ha-log-email.js'].sha256 = crypto.createHash('sha256').update(tampered).digest('hex');
+  fs.writeFileSync(path.join(directory, 'generated-sources.json'), JSON.stringify(manifest, null, 2) + '\n');
+  const result = check(directory);
+  assert.notEqual(result.status, 0);
+  assert.match(`${result.stdout}\n${result.stderr}`, /card layout copy in ha-log-email\.js does not match/);
+  fs.writeFileSync(path.join(directory, 'shared/ha-tools-card-layout.js'), fs.readFileSync(path.join(ROOT, 'shared/ha-tools-card-layout.js'), 'utf8') + '\n');
+  assert.match(`${check(directory).stderr}`, /card layout provenance mismatch/);
 });

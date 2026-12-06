@@ -1,6 +1,6 @@
 # Changelog — HA Tools — Email & Reports
 
-## 4.10.1 (Unreleased)
+## 4.10.1 (2026-12-06)
 
 - Log Email says which errors and warnings it counts: the small sizes mark the HA Tools Email counters as the last 24 h, and the full card header shows those 24-hour counts above the current Home Assistant log numbers.
 

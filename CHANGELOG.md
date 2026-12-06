@@ -1,6 +1,6 @@
 # Changelog — HA Tools — Email & Reports
 
-## 4.10.0 (Unreleased)
+## 4.10.0 (2026-12-06)
 
 - Log Email has card sizes: `variant: button`, `tile`, `compact` or `full`, with `appearance`, `accent`, `name`, `icon` and tap, hold and double-tap actions from the shared HA Tools card layout. Tapping a small card opens the full card in a dialog (Esc and browser back close it; full screen on phones). Configurations without `variant` render exactly as in 4.9.7.
 - The small sizes show Logs: errors in the last 24 hours, warnings and the next log report, red for errors or a report delivery problem and amber for warnings. With HA Tools Email 2.5.0+ the values come from its entities, so household members see them without administrator requests. With an older integration the administrator's card reads today's system log; members see that access is limited.

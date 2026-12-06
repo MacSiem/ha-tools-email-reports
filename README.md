@@ -21,9 +21,9 @@ Part of the [HA Tools](https://github.com/MacSiem) ecosystem.
 
 | Card | Version | Requires | Primary home |
 |---|---|---|---|
-| `ha-log-email` — Log Email | 4.9.7 | [HA Tools Email](https://github.com/MacSiem/ha-tools-email-integration) to send mail: 2.2.0+ for server schedules, 2.3.0+ for preview and manual sends | this repository |
+| `ha-log-email` — Log Email | 4.10.0 | [HA Tools Email](https://github.com/MacSiem/ha-tools-email-integration) to send mail: 2.2.0+ for server schedules, 2.3.0+ for preview and manual sends | this repository |
 | `ha-smart-reports` — Smart Reports | 4.3.2 | Nothing extra for Recorder reports (no SMTP); optional Calendar and shared tariffs need HA Tools Email 2.4.2+ | [Smart Reports](https://github.com/MacSiem/ha-smart-reports) |
-| `ha-energy-email` — compatibility wrapper | 4.9.7 | [Energy Optimizer](https://github.com/MacSiem/ha-energy-optimizer), which provides the actual card | [Energy Optimizer](https://github.com/MacSiem/ha-energy-optimizer) |
+| `ha-energy-email` — compatibility wrapper | 4.9.7 (unchanged) | [Energy Optimizer](https://github.com/MacSiem/ha-energy-optimizer), which provides the actual card | [Energy Optimizer](https://github.com/MacSiem/ha-energy-optimizer) |
 
 The whole bundle needs Home Assistant 2024.5.0 or newer (see [Compatibility](#compatibility)).
 
@@ -205,6 +205,75 @@ The separate integration's legacy basic send API is available from **HA Tools Em
 ```yaml
 type: custom:ha-log-email
 ```
+
+### Log Email card sizes (4.10+)
+
+Without `variant` the card is the full Log Email card, exactly as before.
+`variant` makes it a small dashboard card that opens the full card in a
+dialog when tapped:
+
+```yaml
+# Half-width button, like a bubble button: Logs · 3 errors
+type: custom:ha-log-email
+variant: button
+grid_options:
+  columns: 6
+  rows: 1
+```
+
+```yaml
+# Full-width pill with the warnings, the next log report and Send now
+type: custom:ha-log-email
+variant: button
+appearance: pill
+grid_options:
+  columns: 12
+  rows: 1
+```
+
+```yaml
+# Tile, or compact (two rows with the summary line and Send now)
+type: custom:ha-log-email
+variant: compact
+name: System log
+```
+
+```yaml
+# Full card limited to two tabs, opening on Errors, without its heading
+type: custom:ha-log-email
+tabs: [errors, warnings]
+default_tab: errors
+show_header: false
+```
+
+| Option | Values | Default |
+|---|---|---|
+| `variant` | `button`, `tile`, `compact`, `full` | full card (no small size) |
+| `appearance` / `accent` | `card`, `flat`, `pill` / `state`, `theme` | `card` / `state` |
+| `name`, `icon`, `show_icon`, `show_name`, `show_state` | text, `mdi:` icon, true / false | Logs, by state, all shown |
+| `tap_target`, `hold_action`, `double_tap_action` | `full`, `more-info` (with `tap_entity`), `navigate` (with `navigation_path`), `none` | open the full card / none |
+| `quick_actions` | `[send_now]` or `[]` | `[send_now]` |
+| `tabs`, `default_tab` | `overview`, `errors`, `warnings`, `schedule`, `preview`, `send`, `history` | all tabs / `overview` |
+| `title`, `email_recipient`, `max_entries`, `show_header`, `show_support` | as before | |
+
+The small sizes show **Logs**, the errors of the last 24 hours, the warnings
+and the time of the next log report. The state colour is red for errors or a
+report delivery problem and amber for warnings. With HA Tools Email 2.5.0 or
+later the numbers come from its entities (`log_errors_24h`,
+`log_warnings_24h`, `reports_problem`, `smtp_configured`, `last_sent`), so
+household members see them too and the card sends no administrator request.
+With an older integration an administrator's card reads the system log itself,
+and a household member sees **No access · administrator only**.
+
+**Send now** is shown to administrators only, when HA Tools Email provides the
+`ha_tools_email.send_now` service (2.5.0+). It asks for confirmation, lets you
+pick the log schedule when there are several, and sends that schedule now.
+Below 240 px wide (half-width on a phone) the button and tile show only the
+main value, like bubble buttons; the full-width pill and compact card show the
+action.
+
+The visual editor uses Home Assistant's form: size, title, recipient, tabs,
+appearance and interactions. Clearing the size restores the earlier layout.
 
 Smart Reports is added the same way:
 

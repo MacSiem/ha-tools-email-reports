@@ -1,4 +1,4 @@
-/* HA Tools split — ha-log-email v4.9.7 (2026-12-04) — single-tool standalone repo */
+/* HA Tools split — ha-log-email v4.10.0 — single-tool standalone repo */
 (function() {
 'use strict';
 
@@ -1582,7 +1582,7 @@ const LOG_EMAIL_SUPPORT_KEY = 'ha-log-email-support-dismissed';
 const logEmailSupportDismissed = () => { try { return localStorage.getItem(LOG_EMAIL_SUPPORT_KEY) === '1'; } catch (_) { return false; } };
 
 /**
- * HA Log Email Card v4.9.7
+ * HA Log Email Card v4.10.0
  * Send periodic email summaries of HA errors and warnings.
  * Part of HA Tools Panel - Smart Reports
  * Author: Jeff (AI) for MacSiem
@@ -4208,7 +4208,7 @@ ${_LOG_RECORD_CSS}
 LOG_LAYOUT_API.registerCardOnce(window, 'ha-log-email', HALogEmail, { type: 'ha-log-email', name: 'Log Email Summary', description: 'Email digest of HA errors and warnings', preview: false });
 
 window.customElements.whenDefined('ha-log-email').then(() => {
-  console.log('[ha-log-email] v4.9.7 registered');
+  console.log('[ha-log-email] v4.10.0 registered');
 });
 
 // Visual editor: Home Assistant's own form with the shared layout schema

@@ -1,5 +1,16 @@
 # Changelog — HA Tools — Email & Reports
 
+## 4.10.0 (Unreleased)
+
+- Log Email has card sizes: `variant: button`, `tile`, `compact` or `full`, with `appearance`, `accent`, `name`, `icon` and tap, hold and double-tap actions from the shared HA Tools card layout. Tapping a small card opens the full card in a dialog (Esc and browser back close it; full screen on phones). Configurations without `variant` render exactly as in 4.9.7.
+- The small sizes show Logs: errors in the last 24 hours, warnings and the next log report, red for errors or a report delivery problem and amber for warnings. With HA Tools Email 2.5.0+ the values come from its entities, so household members see them without administrator requests. With an older integration the administrator's card reads today's system log; members see that access is limited.
+- **Send now** on the small sizes for administrators only, through `ha_tools_email.send_now` (HA Tools Email 2.5.0+), after a confirmation that names the log schedule.
+- `tabs` and `default_tab` limit the full Log Email card; `show_header: false` hides its heading. The retired `show_errors` and `show_warnings` keys are still accepted and ignored.
+- The Log Email editor uses Home Assistant's form (size, title, recipient, tabs, appearance, interactions) and keeps the saved YAML minimal. A new card no longer starts with a placeholder e-mail address.
+- New-error alerts create one Home Assistant notification per event. Several Log Email cards, re-renders or browser tabs now replace that notification instead of adding copies.
+- Log schedules follow the shared HA Tools schedule module; HA Tools Email never returns delivery channels for log schedules.
+- The bundle carries the shared card layout module once, inside the bundle's own scope.
+
 ## 4.9.7 (2026-12-05)
 
 - Bundle Smart Reports 4.3.2, byte-identical to the standalone Smart Reports release, which is the primary home of that card. Earlier 4.9.x bundles contained an older Smart Reports copy labelled 4.3.0. Calendar improvements that first shipped in that copy (known readings, matched comparison, fixed fees kept separate, data gaps, missing grid meter notice, known readings in exports) are part of Smart Reports 4.3.2, which also reads Recorder statistics less often and avoids theme re-checks on every update. It also keeps its message steady when the Energy Dashboard is not configured instead of flashing **Loading** on state changes.

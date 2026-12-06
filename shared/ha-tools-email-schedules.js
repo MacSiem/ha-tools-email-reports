@@ -13,7 +13,20 @@ export function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 80
       throw { code: 'invalid_recipients' };
     return [...value];
   };
-  const editable = ['id', 'kind', 'cadence', 'time', 'enabled', 'timezone', 'weekday', 'month_day'];
+  // Missing channels is the historical email contract. Never infer a target
+  // from list position; native defaults/availability belong to the host UI.
+  const normalizeChannels = (value, allowEmpty = false) => {
+    if (!Array.isArray(value) || value.length > 32 || (!allowEmpty && !value.length)) throw {code:'invalid_channels'};
+    const result=[];
+    for (let target of value) {
+      if (typeof target === 'string' && target.startsWith('notify:')) target='notify.'+target.slice(7);
+      if (typeof target !== 'string' || !(['email','persistent_notification'].includes(target) || /^notify\.[a-z0-9_]{1,128}$/.test(target))) throw {code:'invalid_channels'};
+      if (!result.includes(target)) result.push(target);
+    }
+    return result;
+  };
+  const cloneRow = row => ({...row,...(Array.isArray(row.channels)?{channels:[...row.channels]}:{})});
+  const editable = ['id', 'kind', 'cadence', 'time', 'enabled', 'timezone', 'weekday', 'month_day', 'channels'];
   let hass = null, context = null, epoch = 0, checked = false, rows = [], draft = null;
   let calendarCompatible = false, mailCompatible = false;
   let reading = null, writing = false, previewing = null, pendingExpected = null, preview = null;
@@ -40,7 +53,7 @@ export function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 80
     Promise.resolve().then(() => { if (!done && allowed()) return source.callWS(message); if (!done) throw { code: 'stale_context' }; }).then(value => finish(resolve, value), error => finish(reject, error));
   });
   const same = (expected, actual) => expected.deleted ? !actual : !!actual && editable.every(key =>
-    Object.prototype.hasOwnProperty.call(expected, key) ? actual[key] === expected[key] : key !== 'timezone' || actual[key] === undefined) &&
+    key === 'channels' ? JSON.stringify(expected.channels || ['email']) === JSON.stringify(actual.channels || ['email']) : Object.prototype.hasOwnProperty.call(expected, key) ? actual[key] === expected[key] : key !== 'timezone' || actual[key] === undefined) &&
     (pendingRecipients === null || JSON.stringify(pendingRecipients) === JSON.stringify(privateRows.get(expected.id)));
   const cleanRows = result => {
     if (!result || !Array.isArray(result.schedules) || result.schedules.length > 500) throw { code: 'invalid_response' };
@@ -52,7 +65,8 @@ export function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 80
       if (recipientEditor && raw.kind === kind) nextPrivate.set(raw.id, recipients(raw.recipients ?? []));
       const clean = { id: raw.id, kind: ['log_digest', 'energy_report'].includes(raw.kind) ? raw.kind : 'unknown' };
       if (raw.kind === kind) {
-        for (const key of editable.filter(key => !['id', 'kind'].includes(key))) if (Object.prototype.hasOwnProperty.call(raw, key)) clean[key] = raw[key];
+        if(Object.hasOwn(raw,'channels')&&kind!=='energy_report')throw {code:'invalid_response'};
+        for (const key of editable.filter(key => !['id', 'kind'].includes(key))) if (Object.prototype.hasOwnProperty.call(raw, key)) clean[key] = key === 'channels' ? normalizeChannels(raw[key]) : raw[key];
         if (raw.timezone !== undefined && typeof raw.timezone !== 'string') throw { code: 'invalid_response' };
         if (raw.weekday !== undefined && (!Number.isInteger(raw.weekday) || raw.weekday < 0 || raw.weekday > 6)) throw { code: 'invalid_response' };
         if (raw.month_day !== undefined && (!Number.isInteger(raw.month_day) || raw.month_day < 1 || raw.month_day > 31)) throw { code: 'invalid_response' };
@@ -109,6 +123,7 @@ export function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 80
     notify(); return token.promise;
   };
   const validate = value => {
+    if (Object.hasOwn(value,'channels')) { if(kind !== 'energy_report')throw {code:'invalid_channels'}; normalizeChannels(value.channels); }
     if (!['daily', 'weekly', 'monthly'].includes(value.cadence) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.time)) throw { code: 'invalid_fields' };
     if (value.timezone) {
       if (value.timezone.length > 128 || /^(posix\/|right\/)|^(localtime|posixrules)$/.test(value.timezone)) throw { code: 'invalid_timezone' };
@@ -123,6 +138,7 @@ export function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 80
     try {
       validate(draft);
       expected = { id: draft.id, kind, cadence: draft.cadence, time: draft.time, enabled: draft.enabled === true };
+      if (Object.hasOwn(draft,'channels')) expected.channels=normalizeChannels(draft.channels);
       if (draft.timezone) expected.timezone = draft.timezone;
       if (draft.cadence === 'weekly') expected.weekday = draft.weekday;
       if (draft.cadence === 'monthly') expected.month_day = draft.month_day;
@@ -259,11 +275,13 @@ export function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 80
       if (!row) return;
       previewing?.cancel?.(); previewing = null;
       privateDraft = recipientEditor ? [...(privateRows.get(id) || [])] : null;
-      draft = { ...row, timezone: row.timezone || '', weekday: row.weekday ?? 0, month_day: row.month_day ?? 1 };
+      draft = { ...cloneRow(row), timezone: row.timezone || '', weekday: row.weekday ?? 0, month_day: row.month_day ?? 1 };
       preview = null; previewStatus = { state: 'not_checked', reason: 'initial' }; notify();
     },
-    create() {
+    create(options = {}) {
       if (!allowed() || !calendarCompatible || reading || writing || pendingExpected || !['success', 'no_data'].includes(status.state)) return;
+      let newChannels;
+      if(Object.hasOwn(options,'channels')) {try {if(kind!=='energy_report')throw {code:'invalid_channels'};newChannels=normalizeChannels(options.channels,true);}catch(error){status={state:'error',reason:error.code};notify();return;}}
       // New IDs are allocated only after the explicit New action, never on open.
       let id;
       try {
@@ -278,11 +296,12 @@ export function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 80
       previewing?.cancel?.(); previewing = null;
       privateDraft = recipientEditor ? [] : null;
       draft = { id, kind, cadence: 'daily', time: '08:00', enabled: false,
-        timezone: '', weekday: 0, month_day: 1 };
+        timezone: '', weekday: 0, month_day: 1, ...(newChannels?{channels:newChannels}:{}) };
       preview = null; previewStatus = { state: 'not_checked', reason: 'initial' }; notify();
     },
     update(key, value) {
       if (!allowed() || !draft || writing || pendingExpected || !editable.includes(key) || ['id', 'kind'].includes(key)) return;
+      if(key==='channels') {try {if(kind!=='energy_report')throw {code:'invalid_channels'};value=normalizeChannels(value,true);}catch(error){status={state:'error',reason:error.code};notify();return;}}
       draft = { ...draft, [key]: value };
       // A preview belongs to its exact selection; invalidate callbacks after an edit.
       if (previewing) { previewing.cancel?.(); previewing = null; }
@@ -306,8 +325,61 @@ export function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 80
         status = { state: rejected ? 'error' : 'unconfirmed', reason: rejected ? 'save_rejected' : 'write_unknown' };
       } finally { if (requestEpoch === epoch) { writing = false; notify(); } }
     },
-    model() { return { rows: rows.map(row => ({ ...row })), draft: draft ? { ...draft } : null, status: { ...status },
+    model() { return { rows: rows.map(cloneRow), draft: draft ? cloneRow(draft) : null, status: { ...status },
       reading: !!reading, writing, locked: !!pendingExpected, previewing: !!previewing,
       preview: preview ? { ...preview } : null, previewStatus: { ...previewStatus } }; }
+  };
+}
+
+
+// Local presentation only: consumers supply the existing immutable backend HTML.
+// Reuse this factory for Log manual/schedule frames without sharing card/user state.
+export function createHaToolsMailPresentation({ escape = value => String(value), language = () => 'en' } = {}) {
+  let states = new Map();
+  const stateFor = id => {
+    if (!states.has(id)) states.set(id, { device: 'phone', theme: 'light' });
+    return states.get(id);
+  };
+  const supportsTheme = html => /<meta\b(?=[^>]*\sname\s*=\s*["']ha-tools-mail-presentation["'])(?=[^>]*\scontent\s*=\s*["']1["'])[^>]*>/i.test(html.replace(/<!--[\s\S]*?-->/g, ''));
+  const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">`;
+  const text = (pl, en) => language() === 'pl' ? pl : en;
+  return {
+    clear() { states = new Map(); },
+    render(html, id, title) {
+      const state = stateFor(id), themed = supportsTheme(html);
+      if (!themed) state.theme = 'light';
+      const button = (group, value, label, disabled = false) => `<button type="button" data-mail-preview-${group}="${value}" aria-pressed="${state[group] === value}" ${disabled ? 'disabled' : ''} style="min-height:44px;min-width:44px;padding:8px 12px;font:inherit;cursor:pointer">${label}</button>`;
+      return `<div data-mail-presentation="${escape(id)}" style="min-width:0;max-width:100%">
+        <div role="group" aria-label="${text('Rozmiar podglądu', 'Preview size')}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0"><span>${text('Rozmiar:', 'Size:')}</span>${button('device', 'phone', text('Telefon', 'Phone'))}${button('device', 'desktop', text('Komputer', 'Computer'))}</div>
+        <div role="group" aria-label="${text('Motyw podglądu', 'Preview theme')}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0"><span>${text('Motyw:', 'Theme:')}</span>${button('theme', 'light', text('Jasny', 'Light'))}${button('theme', 'dark', text('Ciemny', 'Dark'), !themed)}</div>
+        ${!themed ? `<p role="status">${text('Ciemny podgląd wymaga HA Tools Email 2.4+.', 'Dark preview requires HA Tools Email 2.4+.')}</p>` : ''}
+        <div data-mail-preview-scroll style="max-width:100%;min-width:0;overflow-x:auto"><iframe id="${escape(id)}" title="${escape(title)}" sandbox="" referrerpolicy="no-referrer" style="display:block;box-sizing:border-box;width:${state.device === 'phone' ? 390 : 680}px;max-width:none;height:600px;border:1px solid var(--divider-color,#ddd);background:white"></iframe></div></div>`;
+    },
+    bind(root, id, html) {
+      const frame = root.getElementById(id), state = stateFor(id), themed = supportsTheme(html);
+      const controls = frame?.closest('[data-mail-presentation]');
+      if (!controls) return;
+      if (!themed) state.theme = 'light';
+      const paint = () => {
+        frame.style.width = `${state.device === 'phone' ? 390 : 680}px`;
+        // Prefix before CSP and the untouched payload: explicit light also beats OS dark.
+        const srcdoc = `<html data-mail-preview-theme="${state.theme}">` + csp + html;
+        if (frame.srcdoc !== srcdoc) frame.srcdoc = srcdoc;
+        for (const button of controls.querySelectorAll('button')) {
+          const selected = button.dataset.mailPreviewDevice ? state.device === button.dataset.mailPreviewDevice : state.theme === button.dataset.mailPreviewTheme;
+          button.setAttribute('aria-pressed', String(selected));
+          button.style.fontWeight = selected ? '700' : '400';
+          button.style.boxShadow = selected ? 'inset 0 0 0 2px var(--primary-color,#395fd1)' : '';
+        }
+      };
+      for (const button of controls.querySelectorAll('button')) button.onclick = () => {
+        if (button.disabled) return;
+        const device = button.dataset.mailPreviewDevice, theme = button.dataset.mailPreviewTheme;
+        if (device === 'phone' || device === 'desktop') state.device = device;
+        if (themed && (theme === 'light' || theme === 'dark')) state.theme = theme;
+        paint();
+      };
+      paint();
+    }
   };
 }

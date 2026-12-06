@@ -25,7 +25,7 @@ function legacy() {
 test('shared Energy calendar cannot activate a legacy backend schedule that ignores timezone and month day',async t=>{
   const source=fs.readFileSync(path.join(__dirname,'../shared/ha-tools-email-schedules.js'),'utf8');
   const sandbox={Intl,Uint8Array,crypto:require('node:crypto').webcrypto,setTimeout,clearTimeout};
-  vm.createContext(sandbox);vm.runInContext(source.replace('export function ','function ')+';this.factory=createHaToolsEmailSchedules;',sandbox);
+  vm.createContext(sandbox);vm.runInContext(source.replace(/^export function /gm, 'function ')+';this.factory=createHaToolsEmailSchedules;',sandbox);
   const old=legacy(), controller=sandbox.factory({kind:'energy_report'});
   t.after(()=>controller.discard());controller.setContext({user:{id:'admin',is_admin:true},connection:{connected:true},callWS:old.callWS});
   await controller.refresh();controller.create();
@@ -59,7 +59,7 @@ function calendar(t, initialManifest = {domain:'ha_tools_email',version:'2.2.0'}
   const deadlines=new Map();let timer=0, manifest=initialManifest, rows=[];
   const sandbox={Intl,Uint8Array,crypto:require('node:crypto').webcrypto,
     setTimeout:fn=>{deadlines.set(++timer,fn);return timer;},clearTimeout:id=>deadlines.delete(id)};
-  vm.createContext(sandbox);vm.runInContext(fs.readFileSync(path.join(__dirname,'../shared/ha-tools-email-schedules.js'),'utf8').replace('export function ','function ')+';this.factory=createHaToolsEmailSchedules;',sandbox);
+  vm.createContext(sandbox);vm.runInContext(fs.readFileSync(path.join(__dirname,'../shared/ha-tools-email-schedules.js'),'utf8').replace(/^export function /gm, 'function ')+';this.factory=createHaToolsEmailSchedules;',sandbox);
   const calls=[], connection=new EventTarget();connection.connected=true;
   const hass={user:{id:'admin',is_admin:true},connection,callWS:async msg=>{
     calls.push(msg);

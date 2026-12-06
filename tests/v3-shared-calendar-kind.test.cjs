@@ -12,7 +12,7 @@ function fixture(t, options = {}) {
   const deadlines = new Map(); let timer = 0, rows = options.rows || [];
   const sandbox = { Intl, Uint8Array, crypto: require('node:crypto').webcrypto,
     setTimeout: fn => { deadlines.set(++timer, fn); return timer; }, clearTimeout: id => deadlines.delete(id) };
-  vm.createContext(sandbox); vm.runInContext(source.replace('export function ', 'function ') + '\nthis.factory = createHaToolsEmailSchedules;', sandbox);
+  vm.createContext(sandbox); vm.runInContext(source.replace(/^export function /gm, 'function ') + '\nthis.factory = createHaToolsEmailSchedules;', sandbox);
   const calls = [], connection = new EventTarget(); connection.connected = true;
   const hass = { user: { id: 'a', is_admin: true }, connection,
     callWS: async msg => {
@@ -115,4 +115,22 @@ test('Cancel invalidates a pending preview without changing persisted row or wri
   const pending=deferred();const f=fixture(t,{kind:'log_digest',rows:[row({kind:'log_digest'})],preview:pending.promise});await f.controller.refresh();f.controller.edit('existing');
   const work=f.controller.preview();await settle();f.controller.cancel();pending.resolve({cadence:'weekly',total:999});await work;
   assert.equal(f.controller.model().preview,null);assert.equal(f.controller.model().draft,null);assert.equal(f.calls.some(c=>c.type.endsWith('/set_schedule')),false);
+});
+
+// D9: HA Tools Email cleans every stored schedule through _clean_schedule, which
+// raises native_channels_require_energy_report for channels on a non-energy kind,
+// so list_schedules, set_schedule and get_config never return channels on a log
+// schedule. The canonical controller treats such a row as an invalid response.
+test('D9: log rows never carry channels; a log row with channels is rejected as a failed read', async t => {
+  const clean = fixture(t, { kind: 'log_digest', rows: [row({ kind: 'log_digest' })] });
+  await clean.controller.refresh();
+  assert.equal(clean.controller.model().status.state, 'success');
+  assert.equal('channels' in clean.controller.model().rows[0], false);
+  const bad = fixture(t, { kind: 'log_digest', rows: [row({ kind: 'log_digest', channels: ['email'] })] });
+  await bad.controller.refresh();
+  assert.equal(bad.controller.model().status.reason, 'read_failed');
+  assert.equal(bad.controller.model().rows.length, 0);
+  const energy = fixture(t, { kind: 'energy_report', rows: [row({ channels: ['email', 'notify:mobile_app_phone'] })] });
+  await energy.controller.refresh();
+  assert.deepEqual(json(energy.controller.model().rows[0].channels), ['email', 'notify.mobile_app_phone']);
 });

@@ -62,7 +62,7 @@ for(const source of ['ha-log-email.js','ha-tools-email-reports.js']){
 }
 function controller(t,kind,version='2.3.0'){
  const deadlines=new Map();let id=0;const sandbox={Intl,setTimeout:fn=>{deadlines.set(++id,fn);return id;},clearTimeout:id=>deadlines.delete(id)};vm.createContext(sandbox);
- vm.runInContext(fs.readFileSync(path.join(__dirname,'../shared/ha-tools-email-schedules.js'),'utf8').replace('export function ','function ')+';this.factory=createHaToolsEmailSchedules;',sandbox);
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../shared/ha-tools-email-schedules.js'),'utf8').replace(/^export function /gm, 'function ')+';this.factory=createHaToolsEmailSchedules;',sandbox);
  const calls=[];let handler=m=>m.type==='manifest/get'?{domain:'ha_tools_email',version}:m.type==='ha_tools_email/list_schedules'?{schedules:[{id:'fixture',kind,cadence:'monthly',time:'08:00',enabled:false,timezone:'Europe/Warsaw',month_day:31}]}:mail(m.cadence,kind,m.period_mode);
  const c=sandbox.factory({kind,projectPreview:()=>({state:'partial',value:{legacy:true}})}),hass={user:{id:'admin',is_admin:true},connection:{connected:true},callWS:m=>{calls.push(m);return Promise.resolve(handler(m));}};
  c.setContext(hass);t.after(()=>c.discard());return {c,hass,calls,respond:fn=>handler=fn,expire:()=>{[...deadlines.values()].forEach(fn=>fn());}};

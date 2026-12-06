@@ -5,7 +5,7 @@ const settle=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
 function setup(kind){
  let now=0,id=0, jobs=new Map(),resolve;
  const sandbox={Intl,setTimeout:(fn,ms)=>{jobs.set(++id,{fn,at:now+ms});return id},clearTimeout:n=>jobs.delete(n)};
- vm.createContext(sandbox); vm.runInContext(fs.readFileSync(path.join(__dirname,'../shared/ha-tools-email-schedules.js'),'utf8').replace('export function ','function ')+';this.factory=createHaToolsEmailSchedules;',sandbox);
+ vm.createContext(sandbox); vm.runInContext(fs.readFileSync(path.join(__dirname,'../shared/ha-tools-email-schedules.js'),'utf8').replace(/^export function /gm, 'function ')+';this.factory=createHaToolsEmailSchedules;',sandbox);
  const wire=new Promise(r=>resolve=r), calls=[]; const hass={user:{id:'a',is_admin:true},connection:{connected:true},callWS:m=>{calls.push(m);return m.type==='manifest/get'?Promise.resolve({domain:'ha_tools_email',version:'2.4.8'}):wire;}};
  const c=sandbox.factory({kind});c.setContext(hass);
  const tick=ms=>{now+=ms;for(const [n,j] of [...jobs])if(j.at<=now){jobs.delete(n);j.fn();}};

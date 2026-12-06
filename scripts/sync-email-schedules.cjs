@@ -13,7 +13,8 @@ for (const [modulePath, marker, property] of [
   ['shared/ha-tools-lists.js', 'ha-tools-lists', 'sharedLists'],
 ]) {
   const canonical = fs.readFileSync(path.join(root, modulePath), 'utf8');
-  const inline = canonical.replace(/^export function /m, 'function ').split('// Node tests use')[0].trimEnd();
+  // Every exported factory (schedules also exports createHaToolsMailPresentation) becomes a local function.
+  const inline = canonical.replace(/^export function /gm, 'function ').split('// Node tests use')[0].trimEnd();
   const begin = '// BEGIN vendored ' + marker + ' factory', end = '// END vendored ' + marker + ' factory';
   if (text.split(begin).length !== 2 || text.split(end).length !== 2) throw new Error('Expected one factory: ' + marker);
   const start = text.indexOf(begin), finish = text.indexOf(end, start) + end.length;

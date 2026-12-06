@@ -35,17 +35,24 @@ function loadSources() {
   });
 }
 
-// DB1 card layout module (ha-tools-shared). Each card source keeps its own copy for
-// standalone use; the bundle holds it once, in a closure shared by all sources,
-// so it never becomes a window global and cannot clash with another bundle's copy.
+// DB1 card layout module (ha-tools-shared). Log Email and Smart Reports each carry an
+// inline copy so they also work as standalone resources. The module exposes no global or
+// registry (only the createCardLayoutV1 factory), so the bundle cannot reuse one card's
+// copy from the other. Chosen approach: every source is first checked whole against its
+// sha256 in generated-sources.json (loadSources), then its inline block is stripped,
+// but only if it is byte-identical to the pinned module, and the bundle holds one copy
+// at the top of a closure shared by all sources. The copy never becomes a window global
+// and cannot clash with another bundle's copy (Energy Optimizer keeps its own).
 const layoutPath = 'shared/ha-tools-card-layout.js';
 const layoutMarker = '// HA_CARD_LAYOUT_START';
+const pinnedLayoutSha256 = '63c748d9cce9dd07af85b92c508cb720ab616bd8aff2348e3fa59c0c72299617';
 
 export function cardLayoutBlock() {
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   const raw = fs.readFileSync(path.join(root, layoutPath));
   const expected = manifest['ha-log-email.js']?.sharedCardLayout;
   const provenance = { path: layoutPath, version: '1.0.0', sha256: digest(raw) };
+  if (provenance.sha256 !== pinnedLayoutSha256) throw new Error(`card layout module hash ${provenance.sha256} is not the pinned ${pinnedLayoutSha256}`);
   if (JSON.stringify(expected) !== JSON.stringify(provenance)) throw new Error('card layout provenance mismatch: run node scripts/sync-email-schedules.cjs --write');
   const inline = raw.toString('utf8').split('// Node tests use the canonical factory;')[0].trimEnd();
   return `// Provenance: ha-tools-shared shared/ha-tools-card-layout.js ${provenance.version} SHA256 ${provenance.sha256}\n${layoutMarker}\n${inline}\n// HA_CARD_LAYOUT_END\n`;
@@ -71,6 +78,7 @@ export function buildBundle() {
   const body = sources.map(({ name, contents }) => withoutCardLayout(name, contents, block)).join('\n');
   const bundle = `${header}(function() {\n${block}${body}\n})();\n${footer}`;
   if (bundle.split(layoutMarker).length !== 2 || bundle.split('function createCardLayoutV1(').length !== 2) throw new Error('the bundle must hold exactly one card layout block');
+  if (bundle.split(`SHA256 ${pinnedLayoutSha256}\n${layoutMarker}\n`).length !== 2) throw new Error('the bundle card layout block must carry the pinned module hash');
   return bundle;
 }
 

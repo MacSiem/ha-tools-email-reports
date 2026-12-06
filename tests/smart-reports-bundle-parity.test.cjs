@@ -234,17 +234,57 @@ for(const [label,files]of [['standalone',[VENDORED]],['bundle',[BUNDLE]],['bundl
  const result=loadOrder(files);try{const w=result.dom.window,card=w.document.createElement('ha-smart-reports');w.document.body.append(card);assert.ok(card.shadowRoot.querySelector('[data-smart-analysis="calendar"]'),'winning custom element must implement the current calendar consumer');assert.ok(card.shadowRoot.querySelector('[data-smart-analysis="recorded"]'));assert.equal(card.shadowRoot.querySelector('#periodSelect').value,'7d');assert.equal(result.smartMetadataCount,1);}finally{result.dom.window.close();}
 });
 
-test('DB1 builder rejects a card layout copy that differs from the shared module', () => {
-  const directory = fixtureRepo();
-  const target = path.join(directory, 'ha-log-email.js');
-  const tampered = fs.readFileSync(target, 'utf8').replace('const MAX_QUICK_ACTIONS = 3;', 'const MAX_QUICK_ACTIONS = 4;');
-  fs.writeFileSync(target, tampered);
+function sharedLayoutBlock() {
+  const layout = fs.readFileSync(path.join(ROOT, 'shared/ha-tools-card-layout.js'));
+  const sha = crypto.createHash('sha256').update(layout).digest('hex');
+  return `// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.0 SHA256 ${sha}\n// HA_CARD_LAYOUT_START\n${layout.toString('utf8').split('// Node tests use the canonical factory;')[0].trimEnd()}\n// HA_CARD_LAYOUT_END\n`;
+}
+
+function repin(directory, name, contents) {
+  fs.writeFileSync(path.join(directory, name), contents);
   const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'generated-sources.json'), 'utf8'));
-  manifest['ha-log-email.js'].sha256 = crypto.createHash('sha256').update(tampered).digest('hex');
+  manifest[name].sha256 = crypto.createHash('sha256').update(contents).digest('hex');
   fs.writeFileSync(path.join(directory, 'generated-sources.json'), JSON.stringify(manifest, null, 2) + '\n');
+}
+
+// Smart Reports 4.4.0+ carries its own marked copy; an older vendored file gets one injected
+// here, so the dedupe step is proven for any Smart Reports file with the marked block.
+function withInlineCopy(name) {
+  const original = fs.readFileSync(path.join(ROOT, name), 'utf8');
+  if (original.includes('// HA_CARD_LAYOUT_START')) return original;
+  const at = original.indexOf('\n', original.indexOf('(function')) + 1;
+  return original.slice(0, at) + sharedLayoutBlock() + original.slice(at);
+}
+
+for (const name of ['ha-log-email.js', 'ha-smart-reports.js']) test(`DB1 builder dedupes the inline card layout copy in ${name} and rejects one that differs`, () => {
+  const directory = fixtureRepo();
+  const target = path.join(directory, name);
+  const original = withInlineCopy(name);
+  assert.equal(occurrences(original, '// HA_CARD_LAYOUT_START'), 1, `${name} carries one inline copy`);
+  repin(directory, name, original);
+  const built = spawnSync(process.execPath, ['scripts/build-bundle.mjs'], { cwd: directory, encoding: 'utf8' });
+  assert.equal(built.status, 0, built.stderr);
+  const bundle = fs.readFileSync(path.join(directory, 'ha-tools-email-reports.js'), 'utf8');
+  assert.equal(occurrences(bundle, '// HA_CARD_LAYOUT_START'), 1);
+  assert.equal(occurrences(bundle, sharedLayoutBlock()), 1);
+  assert.equal(occurrences(bundle, original.trimEnd().replace(sharedLayoutBlock(), '')), 1);
+  const tampered = original.replace('const MAX_QUICK_ACTIONS = 3;', 'const MAX_QUICK_ACTIONS = 4;');
+  assert.notEqual(tampered, original);
+  fs.writeFileSync(target, tampered);
+  // The whole-file digest is checked before stripping, so a re-pinned digest is needed to reach the block check.
+  assert.match(`${check(directory).stderr}`, new RegExp(`digest mismatch for ${name.replace('.', '\\.')}`));
+  repin(directory, name, tampered);
   const result = check(directory);
   assert.notEqual(result.status, 0);
-  assert.match(`${result.stdout}\n${result.stderr}`, /card layout copy in ha-log-email\.js does not match/);
+  assert.match(`${result.stdout}\n${result.stderr}`, new RegExp(`card layout copy in ${name.replace('.', '\\.')} does not match`));
+  fs.rmSync(directory, { recursive: true, force: true });
+});
+
+test('DB1 builder rejects a shared layout module that is not the pinned hash', () => {
+  const directory = fixtureRepo();
   fs.writeFileSync(path.join(directory, 'shared/ha-tools-card-layout.js'), fs.readFileSync(path.join(ROOT, 'shared/ha-tools-card-layout.js'), 'utf8') + '\n');
-  assert.match(`${check(directory).stderr}`, /card layout provenance mismatch/);
+  const result = check(directory);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /card layout module hash [a-f0-9]{64} is not the pinned 63c748d9/);
+  fs.rmSync(directory, { recursive: true, force: true });
 });

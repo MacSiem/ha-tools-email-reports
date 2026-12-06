@@ -103,8 +103,11 @@ for (const source of SOURCES) {
   });
 }
 
+// Golden render of 4.9.7 (cbadde8). CI checks out without history, so the baseline
+// is stored as a fixture; regenerate with WRITE_LEGACY_GOLDEN=1 in a full clone.
+const LEGACY_GOLDEN = path.join(ROOT, 'tests/fixtures/log-email-4.9.7-full.html');
+
 test('legacy full card renders byte for byte like 4.9.7 without variant', async t => {
-  const previous = execFileSync('git', ['show', 'cbadde8:ha-log-email.js'], { cwd: ROOT, encoding: 'utf8' });
   const html = async code => {
     const window = page(t, null, code);
     const { hass } = makeHass({ logs: [] });
@@ -112,7 +115,11 @@ test('legacy full card renders byte for byte like 4.9.7 without variant', async 
     await settle();
     return card.shadowRoot.innerHTML;
   };
-  assert.equal(await html(read('ha-log-email.js')), await html(previous));
+  if (process.env.WRITE_LEGACY_GOLDEN === '1') {
+    const previous = execFileSync('git', ['show', 'cbadde8:ha-log-email.js'], { cwd: ROOT, encoding: 'utf8' });
+    fs.writeFileSync(LEGACY_GOLDEN, await html(previous));
+  }
+  assert.equal(await html(read('ha-log-email.js')), fs.readFileSync(LEGACY_GOLDEN, 'utf8'));
 });
 
 test('entity summary for a household member: value, secondary line, state and zero WS calls', async t => {

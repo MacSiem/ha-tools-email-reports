@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT
  * HA Tools Email Reports bundle v4.9.7
  * ha-energy-email.js — MacSiem/ha-tools-email-reports/ha-energy-email.js v4.9.7 sha256:b25e0909df650a0e6da7b88072767027234e1c31696c609b0352a020a7188aa7
- * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.9.7 sha256:589150e9c741adaea5fe76a8bcb12d32069807f86dd2d9ff37943ac7c54c972a
+ * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.9.7 sha256:68812d662335d34518457f84385f64426e251072417956955f7d5ccdf54843c5
  * ha-smart-reports.js — MacSiem/ha-smart-reports/ha-smart-reports.js v4.3.2 sha256:8e4de17d3e1211e2cef7c9c5b0e9a46d8299d031cafb97bfb6ec5eb805c2d575
  */
 (function() {
@@ -1441,6 +1441,139 @@ function createHaToolsEmailHistory({ escape = value => String(value == null ? ''
 }
 // END vendored ha-tools-email-history factory
 
+// Card sizes (button / tile / compact / full) from the shared layout module.
+// No `variant` keeps the 4.9 full card exactly.
+const LOG_LAYOUT_API = createCardLayoutV1();
+const LOG_TAG = 'ha-log-email';
+const LOG_DOMAIN = 'ha_tools_email';
+const LOG_TABS = ['overview', 'errors', 'warnings', 'schedule', 'preview', 'send', 'history'];
+const LOG_FULL_GRID = { columns: 12, min_rows: 3, min_columns: 6 };
+const LOG_LAYOUT = {
+  tabs: LOG_TABS, defaultTab: 'overview',
+  tabLabels: { overview: { en: 'Overview', pl: 'Przegląd' }, errors: { en: 'Errors', pl: 'Błędy' }, warnings: { en: 'Warnings', pl: 'Ostrzeżenia' },
+    schedule: { en: 'Schedule', pl: 'Harmonogram' }, preview: { en: 'Preview', pl: 'Podgląd' }, send: { en: 'Send Now', pl: 'Wyślij teraz' }, history: { en: 'History', pl: 'Historia' } },
+  quickActions: [{ id: 'send_now', label: { en: 'Send now', pl: 'Wyślij teraz' }, default: true }],
+  scope: { email_recipient: { selector: 'text' } },
+  // Keys read before 4.10 never start throwing. show_errors / show_warnings are retired and ignored.
+  lenientKeys: ['title', 'email_recipient', 'max_entries', 'show_errors', 'show_warnings', 'show_support', 'compact'],
+  // compact was never a Log Email option: compact: true without a size keeps the full card.
+  legacyCompact: { grid: { ...LOG_FULL_GRID }, cardSize: 5 },
+  fullGrid: LOG_FULL_GRID, fullCardSize: 5, compactCardSize: 3,
+  summary: (hass, config) => logSummary(hass, config, null),
+};
+const LOG_SMALL_VARIANTS = ['button', 'tile', 'compact'];
+const logLanguage = hass => /^pl(?:[-_]|$)/i.test(hass?.locale?.language || hass?.language || '') ? 'pl' : 'en';
+const logIsoTime = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value)) ? value : null;
+const logCount = state => {
+  if (!state || typeof state.state !== 'string' || !/^\d+$/.test(state.state)) return null;
+  const value = Number(state.state);
+  return Number.isSafeInteger(value) ? value : null;
+};
+
+// HA Tools Email entities (contract shared with the integration), found by
+// platform and translation_key, never by entity_id. Cached per registry object.
+const logEntityIndex = new WeakMap();
+function logEntities(hass) {
+  const registry = hass?.entities;
+  if (!registry || typeof registry !== 'object') return null;
+  let index = logEntityIndex.get(registry);
+  if (!index) {
+    const own = Object.values(registry).filter(item => item && item.platform === LOG_DOMAIN && typeof item.entity_id === 'string');
+    const find = (key, domain) => own.find(item => item.translation_key === key && item.entity_id.startsWith(domain + '.'))?.entity_id || null;
+    // Log digest schedules are the schedule devices that carry an errors-in-24-hours sensor.
+    const logDevices = new Set(own.filter(item => item.translation_key === 'email_errors_24h' && item.device_id).map(item => item.device_id));
+    index = {
+      errors: find('log_errors_24h', 'sensor'), warnings: find('log_warnings_24h', 'sensor'),
+      smtp: find('smtp_configured', 'binary_sensor'), lastSent: find('last_sent', 'sensor'), problem: find('reports_problem', 'binary_sensor'),
+      nextReports: own.filter(item => item.translation_key === 'email_next_report' && item.entity_id.startsWith('sensor.') && logDevices.has(item.device_id)).map(item => item.entity_id),
+    };
+    logEntityIndex.set(registry, index);
+  }
+  return index;
+}
+// Values every household member can read from entity states. `counts` is false
+// when the integration has no log counters (before HA Tools Email 2.5.0).
+function logEntityValues(hass) {
+  const index = logEntities(hass), states = hass?.states || {};
+  if (!index) return { counts: false, errors: null, warnings: null, problem: false, smtp: null, lastSent: null, nextReport: null };
+  const now = Date.now();
+  const next = index.nextReports.map(id => logIsoTime(states[id]?.state)).filter(value => value && Date.parse(value) > now).sort((a, b) => Date.parse(a) - Date.parse(b));
+  const smtp = index.smtp && ['on', 'off'].includes(states[index.smtp]?.state) ? states[index.smtp].state === 'on' : null;
+  return { counts: !!index.errors && !!states[index.errors], errors: index.errors ? logCount(states[index.errors]) : null,
+    warnings: index.warnings ? logCount(states[index.warnings]) : null, problem: !!index.problem && states[index.problem]?.state === 'on',
+    smtp, lastSent: logIsoTime(states[index.lastSent]?.state), nextReport: next[0] || null };
+}
+
+// One summary for the button, tile and compact sizes. `snapshot` comes from the
+// card (administrator fallback without counter entities); otherwise entities only.
+function logSummary(hass, config = {}, snapshot = null) {
+  const pl = logLanguage(hass) === 'pl';
+  const name = pl ? 'Logi' : 'Logs';
+  const entities = logEntityValues(hass);
+  const data = snapshot || (entities.counts ? { ...entities, source: 'entities' } : null);
+  if (!data) {
+    if (hass?.user?.is_admin === true) return { icon: 'mdi:text-box-search-outline', name, value: pl ? 'Wczytywanie…' : 'Loading…', secondary: '', state: 'idle', actions: [] };
+    return { icon: 'mdi:text-box-remove-outline', name, value: pl ? 'Brak dostępu' : 'No access', secondary: pl ? 'tylko administrator' : 'administrator only', state: 'idle', actions: [] };
+  }
+  const actions = Array.isArray(data.actions) ? data.actions : [];
+  if (data.offline) return { icon: 'mdi:text-box-remove-outline', name, value: pl ? 'Brak połączenia' : 'Disconnected', secondary: '', state: 'idle', actions: [] };
+  if (data.unavailable) return { icon: 'mdi:text-box-remove-outline', name, value: pl ? 'Niedostępne' : 'Unavailable', secondary: '', state: entities.problem ? 'error' : 'idle', actions };
+  const format = createFormatUi.forHass(hass);
+  const errors = Number.isSafeInteger(data.errors) ? data.errors : null;
+  const warnings = Number.isSafeInteger(data.warnings) ? data.warnings : null;
+  const problem = data.problem === true || entities.problem;
+  const value = errors === null ? (pl ? 'Brak danych' : 'No data')
+    : format.count(errors, pl ? { one: 'błąd', few: 'błędy', many: 'błędów', other: 'błędu' } : { one: 'error', other: 'errors' });
+  const when = stamp => {
+    const text = format.clock(stamp);
+    if (!text) return '';
+    return Date.parse(stamp) - Date.now() > 20 * 3600000 || Date.now() - Date.parse(stamp) > 20 * 3600000 ? `${format.date(stamp, true)} ${text}` : text;
+  };
+  const parts = [];
+  if (warnings !== null) parts.push(format.count(warnings, pl ? { one: 'ostrzeżenie', few: 'ostrzeżenia', many: 'ostrzeżeń', other: 'ostrzeżenia' } : { one: 'warning', other: 'warnings' }));
+  const nextReport = data.nextReport || entities.nextReport, lastSent = data.lastSent || entities.lastSent;
+  if (nextReport && when(nextReport)) parts.push(`${pl ? 'następny raport' : 'next report'} ${when(nextReport)}`);
+  else if (lastSent && when(lastSent)) parts.push(`${pl ? 'wysłano' : 'sent'} ${when(lastSent)}`);
+  const state = (errors !== null && errors > 0) || problem ? 'error' : warnings !== null && warnings > 0 ? 'warn' : errors === 0 ? 'ok' : 'idle';
+  const icon = state === 'error' ? 'mdi:alert-circle-outline' : state === 'warn' ? 'mdi:alert-outline' : state === 'ok' ? 'mdi:text-box-check-outline' : 'mdi:text-box-search-outline';
+  return { icon, name, value, secondary: parts.join(' · '), state, actions };
+}
+
+// S1: one persistent notification per new-error event. The id comes from the
+// newest new error (identity and first occurrence), so every card, re-render and
+// browser tab that sees the same event replaces one notification instead of
+// adding copies; cards on one page also skip ids they already sent.
+const logNotifiedIds = new Set();
+function logErrorKey(entry) {
+  return (Array.isArray(entry?.message) ? entry.message.join(' ') : String(entry?.message || '')) + '|' + (entry?.name || '');
+}
+function logNotificationId(newErrors) {
+  const stamp = entry => Number.isFinite(entry?.timestamp) ? entry.timestamp : -Infinity;
+  const newest = [...newErrors].sort((a, b) => stamp(b) - stamp(a) || logErrorKey(a).localeCompare(logErrorKey(b)))[0];
+  const first = Number.isFinite(newest?.first_occurred) ? newest.first_occurred : stamp(newest);
+  const text = logErrorKey(newest) + '|' + (Number.isFinite(first) ? Math.floor(first) : '');
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) { hash ^= text.charCodeAt(i); hash = Math.imul(hash, 0x01000193) >>> 0; }
+  return 'ha_log_email_poll_' + hash.toString(16).padStart(8, '0');
+}
+
+// Small sizes: state tint, the send confirmation and the result toast.
+const LOG_SMALL_CSS = `:host{display:block;block-size:100%;font-family:var(--ha-font-family-body,var(--paper-font-body1_-_font-family,inherit))}
+[data-log-small]{block-size:100%}
+dialog[data-send-confirm]{box-sizing:border-box;inline-size:min(calc(100vw - 32px),420px);padding:20px;border:1px solid var(--divider-color,#e0e0e0);border-radius:var(--ha-dialog-border-radius,16px);background:var(--ha-dialog-surface-background,var(--card-background-color,#fff));color:var(--primary-text-color,#212121);font:inherit}
+dialog[data-send-confirm]::backdrop{background:var(--ha-dialog-scrim-color,rgba(0,0,0,.32))}
+dialog[data-send-confirm] h3{margin:0 0 8px;font-size:18px;line-height:1.3}
+dialog[data-send-confirm] p{margin:0 0 8px;color:var(--secondary-text-color,#727272);font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+dialog[data-send-confirm] label{display:flex;align-items:center;gap:8px;min-block-size:44px;font-size:14px}
+dialog[data-send-confirm] .form-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:12px}
+dialog[data-send-confirm] .btn{min-block-size:44px;min-inline-size:44px;padding:10px 16px;border:1px solid var(--divider-color,#e0e0e0);border-radius:12px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#212121);font:inherit;font-weight:700;cursor:pointer}
+dialog[data-send-confirm] .btn-primary{border-color:transparent;background:var(--primary-color,#03a9f4);color:var(--text-primary-color,#fff)}
+dialog[data-send-confirm] .btn:disabled{opacity:.5;cursor:default}
+dialog[data-send-confirm] .btn:focus-visible,dialog[data-send-confirm] input:focus-visible{outline:2px solid var(--primary-color,#03a9f4);outline-offset:2px}
+.toast{position:fixed;inset-inline-start:50%;inset-block-end:24px;z-index:10;max-inline-size:min(calc(100vw - 32px),520px);box-sizing:border-box;transform:translate(-50%,90px);opacity:0;pointer-events:none;padding:12px 16px;border-radius:12px;background:#101828;color:#fff;font-size:14px;line-height:1.45;overflow-wrap:anywhere;transition:.22s}
+.toast.show{transform:translate(-50%,0);opacity:1}.toast.error{background:var(--error-color,#db4437)}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}`;
+
 // W3: adapt Device Health's container-local native records to the existing log tables.
 // Move original value nodes only; disclosure and width changes never read or send.
 function _disconnectLogRecords(card) {
@@ -2198,6 +2331,7 @@ class HALogEmail extends HTMLElement {
     this._formatKey = formatKey;
     this._lang = nextLang;
     this._hass = hass;
+    if (this._fullDialog?.isConnected) this._fullDialog.hass = hass; else this._fullDialog = null;
     this._bindEmailContext();
     if (identityChanged || !online(hass) || hass?.user?.is_admin !== true) {
       if (oldContext && (oldContext.user !== newContext.user || oldContext.admin !== newContext.admin))
@@ -2231,7 +2365,11 @@ class HALogEmail extends HTMLElement {
       }
     }
     this._legacyBrowserCounts = [];
-    if (!this._firstRender && hass) {
+    if (this._isSmall()) {
+      // Small sizes re-render only when their summary markup changes.
+      this._firstRender = true;
+      if (hass) this._renderSmall();
+    } else if (!this._firstRender && hass) {
       this._firstRender = true;
       this._render();
     } else if (identityChanged || !hass || languageChanged || formatChanged) this._render();
@@ -2360,15 +2498,179 @@ class HALogEmail extends HTMLElement {
   }
 
   setConfig(config) {
+    // DB1 keys (variant, appearance, tabs, ...) are checked here; keys read before
+    // 4.10 never throw. Retired show_errors / show_warnings are accepted and ignored.
+    const layout = LOG_LAYOUT_API.normalizeCardLayoutConfig(config, LOG_LAYOUT);
+    const previous = this._layout;
+    this._raw = config;
+    this._layout = layout;
     this._config = {
       title: config.title || 'Log Email Summary',
       email_recipient: config.email_recipient || '',
-      show_errors: config.show_errors !== false,
-      show_warnings: config.show_warnings !== false,
       max_entries: config.max_entries || 50,
       ...config
     };
+    if (!previous || previous.default_tab !== layout.default_tab || !layout.tabs.includes(this._activeTab)) {
+      if (this._activeTab !== layout.default_tab) this._clearActionFocus?.();
+      this._activeTab = layout.default_tab;
+    }
     if (this._hass) this._render();
+  }
+
+  _visibleTabs() { return this._layout?.tabs || LOG_TABS; }
+  _isSmall() { return LOG_SMALL_VARIANTS.includes(this._layout?.variant); }
+
+  // Administrator fallback while HA Tools Email has no log counter entities:
+  // today's system_log/list read by this card. Counters from entities win.
+  _smallSnapshot() {
+    const hass = this._hass;
+    if (!hass || hass.connected === false || hass.connection?.connected === false) return { offline: true };
+    const entities = logEntityValues(hass);
+    const actions = this._smallActions(entities);
+    if (entities.counts) return { ...entities, source: 'entities', actions };
+    if (hass.user?.is_admin !== true) return null;
+    const data = this._logData;
+    if (!data) return null;
+    if (data.unavailable) return { unavailable: true, actions };
+    const now = Date.now();
+    const rows = Array.isArray(this._retainedLogs) ? this._retainedLogs.filter(row => row.stamp !== null && row.stamp >= now - 86400000 && row.stamp <= now) : null;
+    const errors = rows ? rows.filter(row => ['ERROR', 'CRITICAL'].includes(row.level)).length : Array.isArray(data.errors) ? data.errors.length : null;
+    const warnings = rows ? rows.filter(row => row.level === 'WARNING').length : Array.isArray(data.warnings) ? data.warnings.length : null;
+    return { source: 'system_log', errors, warnings, problem: entities.problem, smtp: entities.smtp,
+      nextReport: entities.nextReport, lastSent: entities.lastSent, actions };
+  }
+
+  // Administrator only, and only through ha_tools_email.send_now (HA Tools Email 2.5.0+).
+  _smallActions(entities = logEntityValues(this._hass)) {
+    const hass = this._hass;
+    if (hass?.user?.is_admin !== true || !hass.services?.[LOG_DOMAIN]?.send_now) return [];
+    const pl = this._lang === 'pl';
+    return [{ id: 'send_now', label: pl ? 'Wyślij teraz' : 'Send now', icon: 'mdi:email-fast-outline',
+      disabled: !!this._sendNowBusy || entities.smtp === false }];
+  }
+
+  _smallGesture(which) {
+    const descriptor = LOG_LAYOUT_API.tapAction(this._layout, which);
+    if (descriptor.kind === 'open-full') {
+      const title = typeof this._raw?.title === 'string' && this._raw.title.trim() ? this._raw.title : (this._lang === 'pl' ? 'Logi' : 'Logs');
+      this._fullDialog = LOG_LAYOUT_API.openFullCardDialog(this, LOG_TAG, LOG_LAYOUT_API.fullConfigFor(this._raw), { hass: this._hass, title, language: this._lang });
+      return true;
+    }
+    return LOG_LAYOUT_API.fireTapAction(this, descriptor, null);
+  }
+
+  _renderSmall() {
+    const root = this.shadowRoot;
+    if (this._renderedMode !== 'small' || !root.querySelector('[data-log-small]')) {
+      this._unbindSmall?.(); this._unbindSmall = null;
+      root.innerHTML = `<style>${LOG_LAYOUT_API.layoutCss}${LOG_SMALL_CSS}</style><div data-log-small></div><div data-log-confirm></div><div class="toast" role="status" aria-live="polite"></div>`;
+      this._renderedMode = 'small'; this._lastSmallHtml = null;
+    }
+    const host = root.querySelector('[data-log-small]');
+    const html = LOG_LAYOUT_API.renderSummary(this._layout, logSummary(this._hass, this._config, this._smallSnapshot()), _esc);
+    if (html !== this._lastSmallHtml) {
+      const active = root.activeElement, focusAction = active?.dataset?.hatAction, focusOpen = active?.hasAttribute?.('data-hat-open');
+      this._unbindSmall?.();
+      this._lastSmallHtml = html; host.innerHTML = html;
+      const open = host.querySelector('[data-hat-open]');
+      const gesture = which => LOG_LAYOUT_API.tapAction(this._layout, which).kind !== 'none' ? () => this._smallGesture(which) : undefined;
+      this._unbindSmall = open ? LOG_LAYOUT_API.bindCardActions(open, { tap: () => this._smallGesture('tap'), hold: gesture('hold'), doubleTap: gesture('double_tap') }) : null;
+      host.querySelectorAll('[data-hat-action]').forEach(button => button.addEventListener('click', event => {
+        event.stopPropagation();
+        if (button.dataset.hatAction === 'send_now') this._openSendConfirm();
+      }));
+      const refocus = focusAction ? host.querySelector(`[data-hat-action="${focusAction.replace(/[^a-z0-9_]/g, '')}"]:not([disabled])`) : focusOpen ? open : null;
+      if (refocus && !this._sendConfirm) refocus.focus({ preventScroll: true });
+    }
+    this._syncSendConfirm();
+  }
+
+  _sendRows() { return this._serverSchedules.model().rows.filter(row => row.kind === 'log_digest'); }
+
+  _openSendConfirm() {
+    if (!this._smallActions().some(action => action.id === 'send_now' && !action.disabled)) return;
+    this._sendConfirm = { selected: null };
+    this._serverSchedules.ensureRead();
+    this._renderSmall();
+  }
+
+  _closeSendConfirm() {
+    this._sendConfirm = null;
+    this._syncSendConfirm();
+    this.shadowRoot.querySelector('[data-hat-action="send_now"]:not([disabled])')?.focus({ preventScroll: true });
+  }
+
+  _sendTarget() {
+    const rows = this._sendRows();
+    const chosen = rows.find(row => row.id === this._sendConfirm?.selected);
+    return chosen || rows.find(row => row.enabled) || rows[0] || null;
+  }
+
+  _syncSendConfirm() {
+    const slot = this.shadowRoot.querySelector('[data-log-confirm]');
+    if (!slot) return;
+    let dialog = slot.querySelector('dialog[data-send-confirm]');
+    if (!this._sendConfirm) {
+      if (dialog?.open) { if (typeof dialog.close === 'function') dialog.close(); else dialog.removeAttribute('open'); }
+      slot.innerHTML = '';
+      return;
+    }
+    const pl = this._lang === 'pl';
+    if (!dialog) {
+      slot.innerHTML = '<dialog data-send-confirm aria-labelledby="log-send-title"><h3 id="log-send-title"></h3><div data-confirm-body></div><div class="form-actions"><button type="button" class="btn" data-confirm-cancel></button><button type="button" class="btn btn-primary" data-confirm-send></button></div></dialog>';
+      dialog = slot.querySelector('dialog');
+      dialog.addEventListener('cancel', event => { event.preventDefault(); this._closeSendConfirm(); });
+      dialog.querySelector('[data-confirm-cancel]').addEventListener('click', () => this._closeSendConfirm());
+      dialog.querySelector('[data-confirm-send]').addEventListener('click', () => this._acceptSendNow());
+      dialog.querySelector('[data-confirm-body]').addEventListener('change', event => {
+        if (event.target?.name === 'log-send-schedule' && this._sendConfirm) this._sendConfirm.selected = event.target.value;
+      });
+    }
+    const model = this._serverSchedules.model(), rows = this._sendRows(), target = this._sendTarget();
+    const cadence = { daily: pl ? 'dzienny' : 'daily', weekly: pl ? 'tygodniowy' : 'weekly', monthly: pl ? 'miesięczny' : 'monthly' };
+    const label = row => `${pl ? 'Raport dziennika' : 'Log report'} · ${cadence[row.cadence] || row.cadence} · ${row.time}${row.enabled ? '' : pl ? ' (wyłączony)' : ' (disabled)'}`;
+    let body;
+    if (model.reading || (model.status.state === 'not_checked' && !rows.length && model.status.reason !== 'read_failed')) body = `<p>${pl ? 'Wczytywanie harmonogramów…' : 'Loading schedules…'}</p>`;
+    else if (!rows.length) body = `<p>${model.status.state === 'success' || model.status.state === 'no_data' ? (pl ? 'Brak harmonogramu raportu dziennika. Utwórz go w pełnej karcie, w zakładce Harmonogram.' : 'No log report schedule. Create one in the full card, on the Schedule tab.') : (pl ? 'Nie udało się odczytać harmonogramów.' : 'Schedules could not be read.')}</p>`;
+    else if (rows.length === 1) body = `<p>${_esc(label(rows[0]))}</p><p>${pl ? 'Raport zostanie wysłany teraz do odbiorców tego harmonogramu.' : 'The report is sent now to the recipients of this schedule.'}</p>`;
+    else body = `<p>${pl ? 'Wybierz harmonogram. Raport zostanie wysłany teraz do jego odbiorców.' : 'Choose a schedule. The report is sent now to its recipients.'}</p>` + rows.map(row =>
+      `<label><input type="radio" name="log-send-schedule" value="${_esc(row.id)}"${row.id === target?.id ? ' checked' : ''}>${_esc(label(row))}</label>`).join('');
+    const bodyNode = dialog.querySelector('[data-confirm-body]');
+    if (bodyNode.dataset.markup !== body) { bodyNode.innerHTML = body; bodyNode.dataset.markup = body; }
+    dialog.querySelector('#log-send-title').textContent = pl ? 'Wysłać raport dziennika teraz?' : 'Send the log report now?';
+    dialog.querySelector('[data-confirm-cancel]').textContent = pl ? 'Anuluj' : 'Cancel';
+    const send = dialog.querySelector('[data-confirm-send]');
+    send.textContent = pl ? 'Wyślij teraz' : 'Send now';
+    send.disabled = !target || !!this._sendNowBusy;
+    if (!dialog.open) {
+      try { if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', ''); } catch (_) { dialog.setAttribute('open', ''); }
+      dialog.querySelector('[data-confirm-cancel]').focus({ preventScroll: true });
+    }
+  }
+
+  async _acceptSendNow() {
+    const target = this._sendTarget(), hass = this._hass;
+    if (!target || this._sendNowBusy || hass?.user?.is_admin !== true || !hass.services?.[LOG_DOMAIN]?.send_now) return;
+    const pl = this._lang === 'pl';
+    this._sendNowBusy = true;
+    this._sendConfirm = null;
+    this._renderSmall();
+    let ok = false;
+    try { await hass.callService(LOG_DOMAIN, 'send_now', { schedule_id: target.id }); ok = true; } catch (_) { ok = false; }
+    this._sendNowBusy = false;
+    if (!this.isConnected || !this._isSmall()) return;
+    this._renderSmall();
+    this._smallToast(ok ? (pl ? 'Raport dziennika wysłany.' : 'Log report sent.') : (pl ? 'Nie udało się wysłać raportu. Szczegóły w zakładce Historia pełnej karty.' : 'The report could not be sent. See the History tab of the full card.'), !ok);
+  }
+
+  _smallToast(message, error) {
+    const toast = this.shadowRoot.querySelector('.toast');
+    if (!toast) return;
+    toast.textContent = message;
+    toast.classList.toggle('error', !!error);
+    toast.classList.add('show');
+    clearTimeout(this._smallToastTimer);
+    this._smallToastTimer = setTimeout(() => toast.classList.remove('show'), 4000);
   }
 
   async _loadCentralRecipient() {
@@ -2387,15 +2689,15 @@ class HALogEmail extends HTMLElement {
     } catch(e) { /* ignore if service not available */ }
   }
 
-  getCardSize() { return 5; }
+  getCardSize() { return LOG_LAYOUT_API.cardSize(this._layout || { variant: null }, LOG_LAYOUT); }
 
-  getGridOptions() { return { columns: 12, min_rows: 3, min_columns: 6 }; }
+  getGridOptions() { return LOG_LAYOUT_API.cardGridOptions(this._layout || { variant: null }, LOG_LAYOUT); }
 
+  // No address: the central HA Tools Email recipient is used unless one is set.
   static getStubConfig() {
     return {
       type: 'custom:ha-log-email',
-      title: 'Log Email Summary',
-      email_recipient: 'your@email.com'
+      title: 'Log Email Summary'
     };
   }
 
@@ -2521,6 +2823,8 @@ class HALogEmail extends HTMLElement {
   }
 
   _ensureInitialLogData() {
+    // Small sizes read counters from entities; only without them does an administrator read system_log.
+    if (this._isSmall() && logEntityValues(this._hass).counts) return;
     const context = this._captureLogContext(this._hass);
     if (this.isConnected && context.admin && context.online && !this._initialLogSettled && !this._logData && !this._logRead) this._fetchLogData();
   }
@@ -2583,7 +2887,7 @@ class HALogEmail extends HTMLElement {
     }
     this._render();
     // Preserve the existing explicitly enabled alerts setting.
-    if (this._pollingEnabled && !this._pollingTimer) this._startPolling();
+    if (this._pollingEnabled && !this._pollingTimer && !this._isSmall()) this._startPolling();
   }
 
   // FUNC-2: Real-time error polling
@@ -2639,15 +2943,20 @@ class HALogEmail extends HTMLElement {
         // Update baseline
         this._lastErrorKeys = new Set(recentErrors.map(e => (Array.isArray(e.message) ? e.message.join(' ') : String(e.message || '')) + '|' + (e.name || '')));
         this._lastErrorCount = recentErrors.length;
-        // Send HA persistent notification
-        try {
-          await hass.callService('persistent_notification', 'create', {
-            title: this._t.newErrorsNotif(newErrors.length),
-            message: newErrors.slice(0, 3).map(e => `**${e.name || 'unknown'}**: ${(Array.isArray(e.message) ? e.message[0] : String(e.message || '')).substring(0, 150)}`).join('\n\n'),
-            notification_id: 'ha_log_email_poll_' + Date.now()
-          });
-        } catch(notifErr) {
-          console.warn('[ha-log-email] Could not create notification:', notifErr);
+        // One HA persistent notification per event: a stable id replaces instead of duplicating.
+        const notificationId = logNotificationId(newErrors);
+        if (!logNotifiedIds.has(notificationId)) {
+          logNotifiedIds.add(notificationId);
+          if (logNotifiedIds.size > 200) logNotifiedIds.delete(logNotifiedIds.values().next().value);
+          try {
+            await hass.callService('persistent_notification', 'create', {
+              title: this._t.newErrorsNotif(newErrors.length),
+              message: newErrors.slice(0, 3).map(e => `**${e.name || 'unknown'}**: ${(Array.isArray(e.message) ? e.message[0] : String(e.message || '')).substring(0, 150)}`).join('\n\n'),
+              notification_id: notificationId
+            });
+          } catch(notifErr) {
+            console.warn('[ha-log-email] Could not create notification:', notifErr);
+          }
         }
         if (!current()) return;
         // Also refresh the log data display
@@ -3222,6 +3531,9 @@ class HALogEmail extends HTMLElement {
   }
 
   _render() {
+    if (this._isSmall()) { this._renderSmall(); return; }
+    if (this._renderedMode === 'small') { this._unbindSmall?.(); this._unbindSmall = null; this._lastSmallHtml = null; this._sendConfirm = null; }
+    this._renderedMode = 'full';
     this._cancelFilterFocus();
     const pending = this._actionFocus;
     if (pending) {
@@ -3280,7 +3592,7 @@ class HALogEmail extends HTMLElement {
       { id: 'preview', label: this._t.preview, icon: '\uD83D\uDC41\uFE0F' },
       { id: 'send', label: this._t.sendNow, icon: '\uD83D\uDCE7' },
       { id: 'history', label: this._t.history, icon: '\uD83D\uDCDC' }
-    ];
+    ].filter(tab => this._visibleTabs().includes(tab.id));
 
     const sendStatusHTML = this._renderEmailResult(this._sendStatus);
 
@@ -3700,12 +4012,12 @@ ${_LOG_RECORD_CSS}
 </style>
 
       <ha-card class="card">
-        <div class="header">
+        ${this._layout?.show_header === false ? '' : `<div class="header">
           <span class="header-icon">\uD83D\uDEA8</span>
           <span class="header-title">${_esc(this._config.title || 'Log Email Summary')}</span>
           <span class="header-badge" style="background:var(--bento-bg-2);color:var(--bento-text)">${statusLabel}</span>
         
-        </div>
+        </div>`}
 
         <label class="native-tabs" for="log-tab-select">${this._lang === 'pl' ? 'Widok' : 'View'}<select id="log-tab-select">${tabs.map(t => `<option value="${t.id}" ${this._activeTab === t.id ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>
         <div class="tabs" aria-label="${this._lang === 'pl' ? 'Widok' : 'View'}">
@@ -3994,6 +4306,7 @@ ${_LOG_RECORD_CSS}
   }
 
   disconnectedCallback() {
+    this._unbindSmall?.(); this._unbindSmall = null; this._lastSmallHtml = null; this._sendConfirm = null;
     this._cancelFilterFocus();
     this._invalidateEmailResults();
     this._unbindEmailContext();
@@ -4018,6 +4331,7 @@ ${_LOG_RECORD_CSS}
   }
 
   setActiveTab(tabId) {
+    if (!this._visibleTabs().includes(tabId)) return;
     if (tabId !== this._activeTab) this._clearActionFocus();
     this._activeTab = tabId;
     if (tabId === 'send') this._loadCentralRecipient();
@@ -4025,12 +4339,16 @@ ${_LOG_RECORD_CSS}
   }
 }
 
-if (!customElements.get('ha-log-email')) customElements.define('ha-log-email', HALogEmail);
+LOG_LAYOUT_API.registerCardOnce(window, 'ha-log-email', HALogEmail, { type: 'ha-log-email', name: 'Log Email Summary', description: 'Email digest of HA errors and warnings', preview: false });
 
 window.customElements.whenDefined('ha-log-email').then(() => {
   console.log('[ha-log-email] v4.9.7 registered');
 });
 
+// Visual editor: Home Assistant's own form with the shared layout schema
+// (size, title, recipient, tabs, appearance, interactions). mergeEditorValue
+// keeps the saved YAML minimal; keys the form does not own are kept.
+const LOG_FORM_DEFAULTS = ['show_header', 'show_support', 'show_icon', 'show_name', 'show_state', 'appearance', 'accent', 'tabs', 'default_tab', 'quick_actions'];
 class HaLogEmailEditor extends HTMLElement {
   constructor() {
     super();
@@ -4038,80 +4356,55 @@ class HaLogEmailEditor extends HTMLElement {
     this._config = {};
   }
   setConfig(config) {
-    this._config = { ...config };
+    this._config = { ...(config || {}) };
     this._render();
   }
   set hass(hass) {
     this._hass = hass;
-    this._lang = String(hass?.locale?.language || hass?.language || navigator.language || '').startsWith('pl') ? 'pl' : 'en';
     this._render();
   }
-  _dispatch() {
-    this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: this._config }, bubbles: true, composed: true }));
+  _language() { return /^pl(?:[-_]|$)/i.test(this._hass?.locale?.language || this._hass?.language || navigator.language || '') ? 'pl' : 'en'; }
+  _schema(language) {
+    // Log Email has no help panel, so show_help is not offered.
+    return LOG_LAYOUT_API.editorSchema(LOG_LAYOUT, { language, config: this._config }).map(item => item.name === 'content_group'
+      ? { ...item, schema: item.schema.filter(field => field.name !== 'show_help') } : item);
   }
-  _syncFields() {
-    const values = { title: this._config.title ?? 'Log Email Summary', email_recipient: this._config.email_recipient ?? '' };
-    for (const [key, value] of Object.entries(values)) {
-      const field = this.shadowRoot.getElementById('cf_' + key);
-      const next = String(value);
-      if (field.value === next) continue;
-      // Keep the node and selection when HA echoes or replaces the configuration.
-      const selection = this.shadowRoot.activeElement === field
-        ? [field.selectionStart, field.selectionEnd, field.selectionDirection] : null;
-      field.value = next;
-      if (selection) field.setSelectionRange(...selection);
-    }
-    this.shadowRoot.querySelector('label[for="cf_title"]').textContent = this._lang === 'pl' ? 'Tytuł' : 'Title';
-    this.shadowRoot.querySelector('label[for="cf_email_recipient"]').textContent = this._lang === 'pl' ? 'Odbiorca email (zamiast ustawienia centralnego)' : 'Email recipient (override)';
-    this.shadowRoot.getElementById('cf_email_recipient_hint').textContent = this._lang === 'pl' ? 'Pozostaw puste, aby użyć ustawienia centralnego' : 'Leave empty to use central setting';
+  // Defaults are shown as values so toggles and lists start in their real state.
+  _formData() {
+    let normalized = {};
+    try { normalized = LOG_LAYOUT_API.normalizeCardLayoutConfig(this._config, LOG_LAYOUT); } catch (_) { /* invalid YAML keeps its own message */ }
+    const data = { ...this._config };
+    for (const key of LOG_FORM_DEFAULTS) if (data[key] === undefined && normalized[key] !== undefined) data[key] = normalized[key];
+    for (const key of ['tap_target', 'hold_action', 'double_tap_action']) if (data[key] === undefined && typeof normalized[key] === 'string') data[key] = normalized[key];
+    return data;
   }
   _render() {
-    if (this.shadowRoot.getElementById('cf_title')) {
-      this._syncFields();
-      return;
+    const language = this._language();
+    let form = this.shadowRoot.querySelector('ha-form');
+    if (!form) {
+      this.shadowRoot.innerHTML = '<style>:host{display:block}</style>';
+      form = document.createElement('ha-form');
+      form.addEventListener('value-changed', event => {
+        event.stopPropagation();
+        const config = LOG_LAYOUT_API.mergeEditorValue(this._config, event.detail?.value || {}, LOG_LAYOUT);
+        this._config = config;
+        this._render();
+        this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: { ...config } }, bubbles: true, composed: true }));
+      });
+      this.shadowRoot.append(form);
     }
-    this.shadowRoot.innerHTML = `
-      <style>
-            :host { display:block; padding:16px; }
-            h3 { margin:0 0 16px; font-size:15px; font-weight:600; color:var(--bento-text, var(--primary-text-color,#1e293b)); }
-            input { min-height:44px; box-sizing:border-box; outline:none; transition:border-color .2s; }
-            input:focus-visible { outline:3px solid var(--primary-color,#3b82f6); outline-offset:2px; }
-              input[type="checkbox"] { flex:0 0 44px; }
-              input:focus { border-color:var(--bento-primary, var(--primary-color,#3b82f6)); }
-        </style>
-      <h3>Log Email Summary</h3>
-            <div style="margin-bottom:12px;">
-              <label for="cf_title" style="display:block;font-weight:500;margin-bottom:4px;font-size:13px;">${this._lang === 'pl' ? 'Tytuł' : 'Title'}</label>
-              <input type="text" id="cf_title" value="${_esc(this._config?.title ?? 'Log Email Summary')}"
-                style="width:100%;padding:8px 12px;border:1px solid var(--divider-color,#e2e8f0);border-radius:8px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#1e293b);font-size:14px;box-sizing:border-box;">
-            </div>
-            <div style="margin-bottom:12px;">
-              <label for="cf_email_recipient" style="display:block;font-weight:500;margin-bottom:4px;font-size:13px;">${this._lang === 'pl' ? 'Odbiorca email (zamiast ustawienia centralnego)' : 'Email recipient (override)'}</label>
-              <input type="text" id="cf_email_recipient" aria-describedby="cf_email_recipient_hint" value="${_esc(this._config?.email_recipient ?? '')}"
-                style="width:100%;padding:8px 12px;border:1px solid var(--divider-color,#e2e8f0);border-radius:8px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#1e293b);font-size:14px;box-sizing:border-box;">
-              <div id="cf_email_recipient_hint" style="font-size:11px;color:var(--bento-text-secondary);margin-top:4px;">${this._lang === 'pl' ? 'Pozostaw puste, aby u\u017cy\u0107 ustawienia centralnego' : 'Leave empty to use central setting'}</div>
-            </div>
-    `;
-        const f_title = this.shadowRoot.querySelector('#cf_title');
-        if (f_title) f_title.addEventListener('input', (e) => {
-          this._config = { ...this._config, title: e.target.value };
-          this._dispatch();
-        });
-        const f_email_recipient = this.shadowRoot.querySelector('#cf_email_recipient');
-        if (f_email_recipient) f_email_recipient.addEventListener('input', (e) => {
-          this._config = { ...this._config, email_recipient: e.target.value };
-          this._dispatch();
-        });
-    this._syncFields();
+    const labels = { ...LOG_LAYOUT_API.editorLabels(language),
+      email_recipient: language === 'pl' ? 'Odbiorca e-mail (puste = ustawienie centralne)' : 'Email recipient (empty = central setting)' };
+    form.hass = this._hass;
+    form.data = this._formData();
+    form.schema = this._schema(language);
+    form.computeLabel = item => labels[item.name] ?? item.name;
   }
   connectedCallback() { this._render(); }
 }
-if (!customElements.get('ha-log-email-editor')) { customElements.define('ha-log-email-editor', HaLogEmailEditor); }
+LOG_LAYOUT_API.registerCardOnce(window, 'ha-log-email-editor', HaLogEmailEditor, null);
 
 })();
-
-window.customCards = window.customCards || [];
-if (!window.customCards.some(c => c && c.type === 'ha-log-email')) window.customCards.push({ type: 'ha-log-email', name: 'Log Email Summary', description: 'Email digest of HA errors and warnings', preview: false });
 /**
  * Home Assistant Smart Reports Card
  * Recorder-backed energy reports, automation statistics, and system overview.

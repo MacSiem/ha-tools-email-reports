@@ -9,7 +9,8 @@
 - The Log Email editor uses Home Assistant's form (size, title, recipient, tabs, appearance, interactions) and keeps the saved YAML minimal. A new card no longer starts with a placeholder e-mail address.
 - New-error alerts create one Home Assistant notification per event. Several Log Email cards, re-renders or browser tabs now replace that notification instead of adding copies.
 - Log schedules follow the shared HA Tools schedule module; HA Tools Email never returns delivery channels for log schedules.
-- The bundle carries the shared card layout module once, inside the bundle's own scope.
+- The bundle carries the shared card layout module once, inside the bundle's own scope. Smart Reports and Log Email each keep their own copy as standalone resources; the bundle verifies both against the pinned module and drops the duplicates.
+- Bundle Smart Reports 4.4.0, the standalone Smart Reports release: a Button size and Tile and Compact on the shared card layout, with today's energy, cost and tariff zone from the HA Tools Email energy sensors in the Energy Optimizer 4.1.0 format. The vendored file is byte-identical to that release; see the Smart Reports changelog for details.
 
 ## 4.9.7 (2026-12-05)
 

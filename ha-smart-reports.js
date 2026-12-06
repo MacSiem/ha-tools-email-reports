@@ -1,13 +1,13 @@
 /**
  * Home Assistant Smart Reports Card
  * Recorder-backed energy reports, automation statistics, and system overview.
- * Version: 4.3.2
+ * Version: 4.4.0
  */
 
 (function registerHASmartReports() {
   'use strict';
 
-  const SMART_REPORTS_VERSION = '4.3.2';
+  const SMART_REPORTS_VERSION = '4.4.0';
   const existingSmartReports = customElements.get('ha-smart-reports');
   if (existingSmartReports) {
     // The first definition wins for the browser session. Say so once when another
@@ -992,7 +992,7 @@ function createTariffHostV3({ card, kind, createModel, legacyProfile, createSett
 
   // END mirror shared/ha-tools-tariff-host.js
 
-  const VERSION = '4.3.2';
+  const VERSION = '4.4.0';
   const VALID_PERIODS = new Set(['1d', '7d', '30d']);
   // Recorder long-term statistics are hourly and compiled shortly after each full hour.
   // Background (hass-driven) refreshes reread them once per hour bucket plus one
@@ -4039,6 +4039,630 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
 }
 
 // END SMART SURFACE ha-tools-dashboard-placement.js
+// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.0 SHA256 63c748d9cce9dd07af85b92c508cb720ab616bd8aff2348e3fa59c0c72299617
+// HA_CARD_LAYOUT_START
+// HA Tools card layout DB1: variants, sections grid, appearance, tap/hold/double
+// actions, small-card summary rendering, ha-form editor schema and guarded
+// registration. Vendored inside each consumer's closure, never a window API.
+//
+// Contract for consumers (one card):
+//   const L = createCardLayoutV1();
+//   setConfig(raw)      { this._raw = raw; this._layout = L.normalizeCardLayoutConfig(raw, SPEC); }
+//   getGridOptions()    { return L.cardGridOptions(this._layout, SPEC); }
+//   getCardSize()       { return L.cardSize(this._layout, SPEC); }
+//   render small        root.innerHTML = `<style>${L.layoutCss}</style>` +
+//                         L.renderSummary(this._layout, SPEC.summary(hass, this._layout), esc);
+//                       L.bindCardActions(root.querySelector('[data-hat-open]'), {
+//                         tap: () => L.fireTapAction(this, L.tapAction(this._layout), {tagName, config: L.fullConfigFor(this._raw), hass}),
+//                         hold: ..., doubleTap: ... });
+//   `variant` absent (normalized.variant === null) means the tool's own legacy
+//   rendering and SPEC.fullGrid: existing YAML must render exactly as before.
+//   Persist the raw config; the normalized object is runtime-only.
+function createCardLayoutV1() {
+  const VARIANTS = ['button', 'tile', 'compact', 'full'];
+  const TAP_KINDS = ['full', 'more-info', 'navigate'];
+  const GESTURE_KINDS = ['none', 'full', 'more-info', 'navigate'];
+  const APPEARANCES = ['card', 'flat', 'pill'];
+  const ACCENTS = ['state', 'theme'];
+  const STATES = ['ok', 'warn', 'error', 'idle'];
+  const BOOLEANS = ['show_header', 'show_help', 'show_support', 'show_icon', 'show_name', 'show_state'];
+  const MAX_QUICK_ACTIONS = 3;
+  const BASE_DEFAULTS = {show_header:true, show_help:true, show_support:true, show_icon:true, show_name:true,
+    show_state:true, appearance:'card', accent:'state', tap_target:'full', hold_action:'none', double_tap_action:'none'};
+  const GRID = {
+    button: {columns:6, rows:1, min_columns:3, min_rows:1, max_rows:1},
+    tile: {columns:6, rows:1, min_columns:3, min_rows:1, max_rows:2},
+    compact: {columns:12, rows:'auto', min_rows:2, min_columns:6},
+  };
+  const DEFAULT_FULL_GRID = {columns:12, min_rows:3, min_columns:6};
+  // Shared by layoutCss and estimateRows: every text line is nowrap+ellipsis
+  // and actions never wrap, so heights do not depend on the card width.
+  const METRICS = {row:56, gap:8, pad:8, icon:36, line:20, small:16, action:36, lineGap:4};
+  const ENTITY_ID = /^[a-z0-9_]+\.[a-z0-9_]+$/;
+  const ICON = /^[a-z0-9-]+:[a-z0-9-]+$/;
+  const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+  const copy = value => Array.isArray(value) ? value.map(copy) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, copy(v)])) : value;
+  const label = (value, language) => {
+    if (value && typeof value === 'object') return String(String(language).startsWith('pl') ? value.pl ?? value.en ?? '' : value.en ?? value.pl ?? '');
+    return value == null ? '' : String(value);
+  };
+  const validPath = value => typeof value === 'string' && value.length <= 512 && /^\/(?!\/)[^\s\\\u0000-\u001f\u007f]*$/.test(value);
+
+  // ---- spec ---------------------------------------------------------------
+  function checkSpec(spec = {}) {
+    if (!spec || typeof spec !== 'object') throw new TypeError('card layout spec must be an object');
+    const tabs = spec.tabs || [];
+    if (!Array.isArray(tabs) || new Set(tabs).size !== tabs.length || tabs.some(id => typeof id !== 'string' || !id)) throw new TypeError('spec.tabs must be unique tab ids');
+    if (spec.defaultTab !== undefined && !tabs.includes(spec.defaultTab)) throw new TypeError('spec.defaultTab must be one of spec.tabs');
+    const variants = spec.variants || VARIANTS;
+    if (!Array.isArray(variants) || !variants.length || variants.some(v => !VARIANTS.includes(v))) throw new TypeError('spec.variants must be a subset of ' + VARIANTS.join(', '));
+    const quick = spec.quickActions || [];
+    if (!Array.isArray(quick) || new Set(quick.map(a => a?.id)).size !== quick.length || quick.some(a => typeof a?.id !== 'string' || !a.id)) throw new TypeError('spec.quickActions must have unique ids');
+    for (const [key, scope] of Object.entries(spec.scope || {})) {
+      if (!['entity', 'area', 'select', 'text'].includes(scope?.selector)) throw new TypeError(`spec.scope.${key}.selector must be entity / area / select / text`);
+      if (scope.selector === 'select' && !Array.isArray(scope.options)) throw new TypeError(`spec.scope.${key}.options must be a list`);
+    }
+    return {tabs, variants, quick, defaults:{...BASE_DEFAULTS, ...(spec.defaults || {})}, lenient:new Set(spec.lenientKeys || [])};
+  }
+  const defaultQuickActions = s => s.quick.filter(a => a.default === true).map(a => a.id).slice(0, MAX_QUICK_ACTIONS);
+  const defaultTabFor = (spec, visible) => spec.defaultTab !== undefined && visible.includes(spec.defaultTab) ? spec.defaultTab : visible[0];
+
+  // ---- normalization ------------------------------------------------------
+  // Throws only for keys this module introduces. Keys listed in
+  // spec.lenientKeys existed in the tool before DB1: an invalid value falls
+  // back to the default exactly as the tool tolerated it. `title` never throws.
+  function normalizeCardLayoutConfig(config, spec = {}) {
+    if (config === undefined) config = {};
+    if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('Invalid configuration: expected an object');
+    const s = checkSpec(spec);
+    const out = {...config};
+    const fail = (key, message) => { if (!s.lenient.has(key)) throw new Error(`${key}: ${message}`); return undefined; };
+    const given = key => own(config, key) && config[key] !== undefined;
+
+    // Variant. compact:true is the legacy flag; spec.legacyCompact keeps the
+    // tool's old compact rendering (variant stays null, config.compact passes through).
+    let variant = null;
+    if (given('variant')) {
+      variant = s.variants.includes(config.variant) ? config.variant : fail('variant', `expected one of ${s.variants.join(' / ')}`) ?? null;
+    } else if (config.compact === true && !spec.legacyCompact && s.variants.includes('compact')) variant = 'compact';
+    out.variant = variant;
+
+    for (const key of BOOLEANS) out[key] = given(key) ? (typeof config[key] === 'boolean' ? config[key] : fail(key, 'expected true or false') ?? s.defaults[key]) : s.defaults[key];
+    out.appearance = given('appearance') ? (APPEARANCES.includes(config.appearance) ? config.appearance : fail('appearance', 'expected card / flat / pill') ?? s.defaults.appearance) : s.defaults.appearance;
+    out.accent = given('accent') ? (ACCENTS.includes(config.accent) ? config.accent : fail('accent', 'expected state / theme') ?? s.defaults.accent) : s.defaults.accent;
+    if (given('icon') && !(typeof config.icon === 'string' && ICON.test(config.icon))) { fail('icon', 'expected an icon such as mdi:shield'); delete out.icon; }
+    if (given('name') && typeof config.name !== 'string') { fail('name', 'expected text'); delete out.name; }
+    if (given('title') && typeof config.title !== 'string' && typeof config.title !== 'number') delete out.title;
+
+    // Entity and path used by tap/hold/double. spec.entityKey names a legacy
+    // key (EO: `entity`) read when tap_entity is absent.
+    const entity = given('tap_entity') ? config.tap_entity : spec.entityKey && given(spec.entityKey) ? config[spec.entityKey] : undefined;
+    out.tap_entity = null;
+    if (entity !== undefined) {
+      if (typeof entity === 'string' && ENTITY_ID.test(entity)) out.tap_entity = entity;
+      else if (given('tap_entity')) fail('tap_entity', 'expected an entity id such as sensor.example');
+    }
+    out.navigation_path = null;
+    if (given('navigation_path')) {
+      if (validPath(config.navigation_path)) out.navigation_path = config.navigation_path;
+      else fail('navigation_path', 'expected a Home Assistant path starting with a single /');
+    }
+    const gesture = (key, kinds) => {
+      if (!given(key)) return s.defaults[key];
+      let value = config[key];
+      if (typeof value === 'string' && value.startsWith('/') && kinds === TAP_KINDS) {
+        // DH/Baby shipped `tap_target: /panel` before DB1.
+        return validPath(value) ? {action:'navigate', navigation_path:value} : fail(key, 'path must start with a single /') ?? s.defaults[key];
+      }
+      if (typeof value === 'string' && spec.tapAliases && own(spec.tapAliases, value)) value = spec.tapAliases[value];
+      if (typeof value === 'string') return kinds.includes(value) ? value : fail(key, `expected one of ${kinds.join(' / ')}`) ?? s.defaults[key];
+      if (value && typeof value === 'object' && !Array.isArray(value) && kinds.includes(value.action)) {
+        if (value.entity !== undefined && !(typeof value.entity === 'string' && ENTITY_ID.test(value.entity))) return fail(key, 'entity must be an entity id') ?? s.defaults[key];
+        if (value.navigation_path !== undefined && !validPath(value.navigation_path)) return fail(key, 'navigation_path must start with a single /') ?? s.defaults[key];
+        return {...value};
+      }
+      return fail(key, `expected one of ${kinds.join(' / ')}`) ?? s.defaults[key];
+    };
+    out.tap_target = gesture('tap_target', TAP_KINDS);
+    out.hold_action = gesture('hold_action', GESTURE_KINDS);
+    out.double_tap_action = gesture('double_tap_action', GESTURE_KINDS);
+    for (const key of ['tap_target', 'hold_action', 'double_tap_action']) {
+      const kind = typeof out[key] === 'string' ? out[key] : out[key].action;
+      if (kind === 'more-info' && !(out[key].entity || out.tap_entity)) fail(key, 'more-info needs tap_entity');
+      if (kind === 'navigate' && !(out[key].navigation_path || out.navigation_path)) fail(key, 'navigate needs navigation_path');
+    }
+
+    // Tabs exist only for tools that declare them; otherwise the keys pass through.
+    if (s.tabs.length) {
+      let visible = s.tabs;
+      if (given('tabs')) {
+        const tabs = config.tabs;
+        if (Array.isArray(tabs) && tabs.length && new Set(tabs).size === tabs.length && tabs.every(id => s.tabs.includes(id))) visible = [...tabs];
+        else fail('tabs', `expected a non-empty list of unique tabs from ${s.tabs.join(', ')}`);
+      }
+      out.tabs = visible;
+      out.default_tab = defaultTabFor(spec, visible);
+      if (given('default_tab')) {
+        if (visible.includes(config.default_tab)) out.default_tab = config.default_tab;
+        else fail('default_tab', `must be one of the visible tabs (${visible.join(', ')})`);
+      }
+    }
+
+    if (s.quick.length) {
+      out.quick_actions = defaultQuickActions(s);
+      if (given('quick_actions')) {
+        const ids = config.quick_actions, known = s.quick.map(a => a.id);
+        if (Array.isArray(ids) && ids.length <= MAX_QUICK_ACTIONS && new Set(ids).size === ids.length && ids.every(id => known.includes(id))) out.quick_actions = [...ids];
+        else fail('quick_actions', `expected up to ${MAX_QUICK_ACTIONS} unique actions from ${known.join(', ')}`);
+      }
+    }
+
+    for (const [key, scope] of Object.entries(spec.scope || {})) {
+      if (!given(key)) continue;
+      const value = config[key], list = Array.isArray(value) ? value : [value];
+      const ok = (scope.multiple ? Array.isArray(value) : !Array.isArray(value)) && list.every(item =>
+        scope.selector === 'entity' ? typeof item === 'string' && ENTITY_ID.test(item) && (!scope.domain || item.startsWith(scope.domain + '.'))
+          : scope.selector === 'select' ? scope.options.some(option => (option?.value ?? option) === item)
+            : typeof item === 'string' && item.length > 0);
+      // A lenient (pre-DB1) scope key keeps the tool's own handling of its value.
+      if (!ok) fail(key, `invalid ${scope.selector}${scope.multiple ? ' list' : ''}`);
+    }
+    return out;
+  }
+
+  // ---- grid ---------------------------------------------------------------
+  function cardGridOptions(normalized, spec = {}, state = {}) {
+    const variant = normalized?.variant ?? null;
+    if (state.expanded !== true && GRID[variant]) return {...GRID[variant]};
+    if (variant === null && normalized?.compact === true && spec.legacyCompact?.grid) return {...spec.legacyCompact.grid};
+    return {...(spec.fullGrid || DEFAULT_FULL_GRID)};
+  }
+  function cardSize(normalized, spec = {}, state = {}) {
+    const variant = normalized?.variant ?? null;
+    if (state.expanded !== true && (variant === 'button' || variant === 'tile')) return 1;
+    if (state.expanded !== true && variant === 'compact') return spec.compactCardSize ?? 3;
+    if (variant === null && normalized?.compact === true && spec.legacyCompact?.cardSize) return spec.legacyCompact.cardSize;
+    return spec.fullCardSize ?? 6;
+  }
+  // Rows the small variant needs in a sections grid (56 px rows, 8 px gaps).
+  function estimateRows(variant, shape = {}) {
+    const m = METRICS;
+    let height;
+    if (variant === 'button' || variant === 'tile') height = m.row;
+    else if (variant === 'compact') {
+      height = m.pad * 2 + m.icon;
+      if (shape.secondary) height += m.lineGap + m.line;
+      if (Math.min(shape.actions || 0, MAX_QUICK_ACTIONS) > 0) height += m.lineGap + m.action;
+    } else return null;
+    return Math.max(1, Math.ceil((height + m.gap) / (m.row + m.gap)));
+  }
+
+  // ---- actions ------------------------------------------------------------
+  // Descriptor: {kind:'open-full'|'more-info'|'navigate'|'none', entityId?, path?}
+  function tapAction(normalized, which = 'tap') {
+    const key = which === 'hold' ? 'hold_action' : which === 'double_tap' ? 'double_tap_action' : 'tap_target';
+    const value = normalized?.[key] ?? (key === 'tap_target' ? 'full' : 'none');
+    const kind = typeof value === 'string' ? value : value?.action;
+    if (kind === 'more-info') {
+      const entityId = value?.entity || normalized.tap_entity;
+      return entityId ? {kind:'more-info', entityId} : {kind:'none'};
+    }
+    if (kind === 'navigate') {
+      const path = value?.navigation_path || normalized.navigation_path;
+      return validPath(path) ? {kind:'navigate', path} : {kind:'none'};
+    }
+    if (kind === 'full') return {kind:'open-full'};
+    return {kind:'none'};
+  }
+  // Dispatches HA's own frontend events; never calls services. Returns true
+  // when handled. 'open-full' needs fullCard = {tagName, config, hass?, title?, language?}.
+  function fireTapAction(host, descriptor, fullCard) {
+    const win = host?.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+    if (!win || !descriptor) return false;
+    const Custom = win.CustomEvent || (typeof CustomEvent !== 'undefined' ? CustomEvent : null);
+    if (descriptor.kind === 'more-info' && typeof descriptor.entityId === 'string' && ENTITY_ID.test(descriptor.entityId)) {
+      host.dispatchEvent(new Custom('hass-more-info', {detail:{entityId:descriptor.entityId}, bubbles:true, composed:true}));
+      return true;
+    }
+    if (descriptor.kind === 'navigate' && validPath(descriptor.path)) {
+      win.history.pushState(null, '', descriptor.path);
+      win.dispatchEvent(new Custom('location-changed', {detail:{replace:false}}));
+      return true;
+    }
+    if (descriptor.kind === 'open-full' && fullCard?.tagName) return !!openFullCardDialog(host, fullCard.tagName, fullCard.config, fullCard);
+    return false;
+  }
+  // Pointer, click and keyboard (Enter/Space) on the [data-hat-open] element.
+  // Without a doubleTap handler a tap fires immediately.
+  function bindCardActions(element, handlers = {}, options = {}) {
+    const holdMs = options.holdMs ?? 500, doubleMs = options.doubleMs ?? 250;
+    let holdTimer = null, tapTimer = null, held = false;
+    const clearHold = () => { if (holdTimer !== null) clearTimeout(holdTimer); holdTimer = null; };
+    const tap = () => {
+      if (!handlers.doubleTap) { handlers.tap?.(); return; }
+      if (tapTimer !== null) { clearTimeout(tapTimer); tapTimer = null; handlers.doubleTap(); return; }
+      tapTimer = setTimeout(() => { tapTimer = null; handlers.tap?.(); }, doubleMs);
+    };
+    const down = event => {
+      if (!handlers.hold || (event.button !== undefined && event.button !== 0)) return;
+      held = false; clearHold();
+      holdTimer = setTimeout(() => { holdTimer = null; held = true; handlers.hold(); }, holdMs);
+    };
+    const click = event => { clearHold(); if (held) { held = false; event.preventDefault?.(); return; } tap(); };
+    const key = event => {
+      if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
+      event.preventDefault?.(); handlers.tap?.();
+    };
+    const menu = event => { if (handlers.hold) event.preventDefault?.(); };
+    const listeners = [['pointerdown', down], ['pointerup', clearHold], ['pointercancel', clearHold], ['pointerleave', clearHold], ['click', click], ['keydown', key], ['contextmenu', menu]];
+    for (const [type, fn] of listeners) element.addEventListener(type, fn);
+    return () => { clearHold(); if (tapTimer !== null) clearTimeout(tapTimer); tapTimer = null; for (const [type, fn] of listeners) element.removeEventListener(type, fn); };
+  }
+  // The config given to the full card inside the dialog: same tool settings,
+  // full layout, no small-card keys (prevents a dialog opening a dialog).
+  function fullConfigFor(config = {}) {
+    const out = copy(config);
+    for (const key of ['compact', 'tap_target', 'tap_entity', 'navigation_path', 'hold_action', 'double_tap_action', 'appearance', 'accent', 'show_icon', 'show_name', 'show_state', 'icon', 'name', 'quick_actions']) delete out[key];
+    out.variant = 'full';
+    return out;
+  }
+
+  // ---- full card dialog ---------------------------------------------------
+  const DIALOG_TAG = 'ha-tools-full-card-dialog-v1';
+  const DIALOG_CSS = `:host{position:fixed;inset:0;z-index:8;pointer-events:none}
+dialog{pointer-events:auto;box-sizing:border-box;inline-size:min(calc(100vw - 32px),960px);max-inline-size:none;max-block-size:calc(100dvh - 32px);padding:0;border:var(--ha-card-border-width,1px) solid var(--ha-card-border-color,var(--divider-color,#e0e0e0));border-radius:var(--ha-dialog-border-radius,var(--ha-card-border-radius,12px));background:var(--ha-dialog-surface-background,var(--card-background-color,#fff));color:var(--primary-text-color,#212121);overflow:hidden;display:flex;flex-direction:column}
+dialog:not([open]){display:none}
+dialog::backdrop{background:var(--ha-dialog-scrim-color,var(--dialog-backdrop-color,rgba(0,0,0,.32)))}
+header{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-block-end:1px solid var(--divider-color,#e0e0e0)}
+h2{flex:1;min-inline-size:0;margin:0;font-size:18px;line-height:24px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button{display:grid;place-items:center;inline-size:44px;block-size:44px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;font:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--primary-color,#03a9f4);outline-offset:2px}
+.body{overflow:auto;overscroll-behavior:contain;padding:8px;min-block-size:0}
+@media (max-width:599px){dialog{inline-size:100vw;block-size:100dvh;max-block-size:100dvh;margin:0;border:0;border-radius:0}}`;
+  // Defined once per window, whichever bundle loads first.
+  function defineFullCardDialog(win) {
+    if (win.customElements.get(DIALOG_TAG)) return DIALOG_TAG;
+    win.customElements.define(DIALOG_TAG, class extends win.HTMLElement {
+      open({tagName, config, hass, title, language, opener}) {
+        const doc = this.ownerDocument, view = doc.defaultView, pl = String(language || '').startsWith('pl');
+        const root = this.shadowRoot || this.attachShadow({mode:'open'});
+        root.innerHTML = `<style>${DIALOG_CSS}</style><dialog aria-labelledby="t"><header><h2 id="t"></h2><button type="button" data-close><ha-icon icon="mdi:close" aria-hidden="true"></ha-icon></button></header><div class="body"></div></dialog>`;
+        root.querySelector('h2').textContent = title ? String(title) : '';
+        root.querySelector('[data-close]').setAttribute('aria-label', pl ? 'Zamknij' : 'Close');
+        const card = doc.createElement(tagName);
+        card.setConfig(copy(config || {}));
+        if (hass) card.hass = hass;
+        root.querySelector('.body').append(card);
+        this._card = card; this._opener = opener || null;
+        this._id = Math.random().toString(36).slice(2);
+        this._popstate = () => { if (view.history.state?.haToolsFullCard !== this._id) this.close(true); };
+        const dialog = root.querySelector('dialog');
+        dialog.addEventListener('cancel', event => { event.preventDefault(); this.close(); });
+        root.querySelector('[data-close]').addEventListener('click', () => this.close());
+        view.history.pushState({...(view.history.state || {}), haToolsFullCard:this._id}, '', view.location.href);
+        view.addEventListener('popstate', this._popstate);
+        dialog.showModal();
+        return this;
+      }
+      set hass(value) { if (this._card) this._card.hass = value; }
+      get card() { return this._card || null; }
+      close(fromHistory = false) {
+        if (!this._id) return;
+        const view = this.ownerDocument.defaultView, id = this._id;
+        this._id = null;
+        view.removeEventListener('popstate', this._popstate);
+        this.shadowRoot?.querySelector('dialog')?.close();
+        if (!fromHistory && view.history.state?.haToolsFullCard === id) view.history.back();
+        this.remove();
+        if (this._opener?.isConnected) this._opener.focus({preventScroll:true});
+        this.dispatchEvent(new view.CustomEvent('closed'));
+      }
+    });
+    return DIALOG_TAG;
+  }
+  const openDialogs = new WeakMap();
+  // Native <dialog>.showModal(): focus stays inside, Esc and browser back
+  // close it, full-screen sheet below 600 px. Forward hass with handle.hass = hass.
+  function openFullCardDialog(host, tagName, fullConfig, options = {}) {
+    const doc = host.ownerDocument, win = doc.defaultView;
+    const current = openDialogs.get(host);
+    if (current?.isConnected) return current;
+    defineFullCardDialog(win);
+    const element = doc.createElement(DIALOG_TAG);
+    doc.body.append(element);
+    const opener = options.opener || host.shadowRoot?.activeElement || host;
+    try {
+      element.open({tagName, config:fullConfig, hass:options.hass ?? host.hass ?? host._hass,
+        title:options.title ?? fullConfig?.title, language:options.language ?? (host.hass ?? host._hass)?.language, opener});
+    } catch (error) { element.remove(); throw error; }
+    openDialogs.set(host, element);
+    element.addEventListener('closed', () => { if (openDialogs.get(host) === element) openDialogs.delete(host); });
+    return element;
+  }
+
+  // ---- appearance and small-card rendering --------------------------------
+  // Inline custom properties for the .hat-l root. Theme and card-mod users
+  // override --ha-tools-* on the card host; defaults produce no overrides.
+  function appearanceVars(normalized = {}) {
+    const vars = {};
+    if (normalized.appearance === 'pill') vars['--hat-l-radius'] = 'var(--ha-tools-card-radius,999px)';
+    if (normalized.appearance === 'flat') {
+      vars['--hat-l-bg'] = 'var(--ha-tools-card-background,transparent)';
+      vars['--hat-l-border'] = 'var(--ha-tools-card-border,none)';
+    }
+    if (normalized.accent === 'theme') vars['--hat-l-accent'] = 'var(--ha-tools-accent,var(--primary-color,#03a9f4))';
+    return vars;
+  }
+  const styleAttr = vars => Object.entries(vars).map(([k, v]) => `${k}:${v}`).join(';');
+  const m = METRICS;
+  const layoutCss = `.hat-l{container-type:inline-size;box-sizing:border-box;min-inline-size:0;block-size:100%;overflow:hidden;font:inherit;color:var(--primary-text-color,#212121);
+--hat-l-state:var(--secondary-text-color,#727272);
+--hat-l-bg:var(--ha-tools-card-background,var(--ha-card-background,var(--card-background-color,#fff)));
+--hat-l-border:var(--ha-tools-card-border,var(--ha-card-border-width,1px) solid var(--ha-card-border-color,var(--divider-color,#e0e0e0)));
+--hat-l-radius:var(--ha-tools-card-radius,var(--ha-card-border-radius,12px));
+--hat-l-pill-h:var(--ha-tools-pill-height,${m.row}px);
+--hat-l-accent:var(--ha-tools-accent,var(--hat-l-state));
+background:var(--hat-l-bg);border:var(--hat-l-border);border-radius:var(--hat-l-radius);display:flex;align-items:center;gap:8px;padding:0 ${m.pad}px}
+.hat-l[data-state=ok]{--hat-l-state:var(--success-color,#43a047)}
+.hat-l[data-state=warn]{--hat-l-state:var(--warning-color,#ffa600)}
+.hat-l[data-state=error]{--hat-l-state:var(--error-color,#db4437)}
+.hat-l[data-state=idle]{--hat-l-state:var(--disabled-text-color,var(--secondary-text-color,#727272))}
+.hat-l[data-variant=button]{block-size:var(--hat-l-pill-h)}
+.hat-l-main{flex:1 1 auto;min-inline-size:0;display:flex;align-items:center;gap:10px;align-self:stretch;cursor:pointer;border-radius:inherit;outline:none;-webkit-tap-highlight-color:transparent;user-select:none}
+.hat-l-main:focus-visible,.hat-l button:focus-visible{outline:2px solid var(--primary-color,#03a9f4);outline-offset:-2px}
+.hat-l-icon{flex:none;display:grid;place-items:center;inline-size:${m.icon}px;block-size:${m.icon}px;border-radius:50%;color:var(--hat-l-accent);background:color-mix(in srgb,var(--hat-l-accent) 18%,transparent);--mdc-icon-size:22px}
+.hat-l-text{flex:1 1 auto;min-inline-size:0;display:grid}
+.hat-l-name,.hat-l-line,.hat-l-secondary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-inline-size:0}
+.hat-l-name{font-size:14px;line-height:${m.line}px;font-weight:500}
+.hat-l-line{font-size:12px;line-height:${m.small}px;color:var(--secondary-text-color,#727272)}
+.hat-l-value{font-weight:600;color:var(--primary-text-color,#212121)}
+.hat-l[data-variant=button] .hat-l-name,.hat-l[data-variant=tile] .hat-l-name{font-weight:600}
+.hat-l[data-variant=button] .hat-l-value,.hat-l[data-variant=tile] .hat-l-value{font-weight:400;color:inherit}
+.hat-l-line .hat-l-secondary::before{content:" · "}
+.hat-l-actions{flex:none;display:flex;flex-wrap:nowrap;gap:4px;min-inline-size:0}
+.hat-l-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;block-size:${m.action}px;min-inline-size:${m.action}px;padding:0 8px;border:0;border-radius:var(--ha-tools-action-radius,999px);background:color-mix(in srgb,var(--hat-l-accent) 14%,transparent);color:var(--primary-text-color,#212121);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;--mdc-icon-size:20px}
+.hat-l-actions button:disabled{opacity:.5;cursor:default}
+.hat-l[data-variant=button] .hat-l-actions button{padding:0;inline-size:${m.action}px;border-radius:50%}
+.hat-l[data-variant=button] .hat-l-action-label{display:none}
+.hat-l[data-variant=compact]{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:${m.lineGap}px;padding:${m.pad}px}
+.hat-l[data-variant=compact] .hat-l-main{align-self:auto;block-size:${m.icon}px}
+.hat-l[data-variant=compact] .hat-l-text{grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:baseline}
+.hat-l[data-variant=compact] .hat-l-line{font-size:14px;line-height:${m.line}px;text-align:end}
+.hat-l-summary{font-size:13px;line-height:${m.line}px;color:var(--secondary-text-color,#727272);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hat-l[data-variant=compact] .hat-l-actions button{flex:1 1 0;min-inline-size:0}
+@container (max-width:239px){.hat-l[data-variant=button] .hat-l-actions,.hat-l[data-variant=tile] .hat-l-actions,.hat-l[data-variant=button] .hat-l-line .hat-l-secondary,.hat-l[data-variant=tile] .hat-l-line .hat-l-secondary{display:none}.hat-l-action-label{display:none}}
+@container (max-width:140px){.hat-l-name,.hat-l-line .hat-l-secondary,.hat-l[data-variant=button] .hat-l-actions,.hat-l[data-variant=tile] .hat-l-actions{display:none}.hat-l-main{gap:6px}}
+@container (max-width:90px){.hat-l-icon{display:none}}`;
+
+  function sanitizeSummary(summary = {}) {
+    const text = value => value == null ? '' : typeof value === 'string' ? value : typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
+    return {
+      icon: typeof summary.icon === 'string' && ICON.test(summary.icon) ? summary.icon : 'mdi:information-outline',
+      name: text(summary.name), value: text(summary.value), secondary: text(summary.secondary),
+      state: STATES.includes(summary.state) ? summary.state : 'idle',
+      actions: (Array.isArray(summary.actions) ? summary.actions : []).filter(a => a && typeof a.id === 'string' && a.id)
+        .map(a => ({id:a.id, label:text(a.label) || a.id, icon:typeof a.icon === 'string' && ICON.test(a.icon) ? a.icon : '', disabled:a.disabled === true})),
+    };
+  }
+  // Renders the button / tile / compact surface from one tool summary.
+  // `esc` must escape & < > " ' (the tool's own HTML escaper). The
+  // [data-hat-open] element is role=button tabindex=0: the consumer binds
+  // bindCardActions() (click, hold, double tap, Enter and Space) to it, and
+  // delegated clicks on [data-hat-action] buttons run quick actions.
+  function renderSummary(normalized, summary, esc) {
+    if (typeof esc !== 'function') throw new TypeError('renderSummary needs an HTML escape function');
+    const n = normalized || {}, s = sanitizeSummary(summary);
+    const variant = ['button', 'tile', 'compact'].includes(n.variant) ? n.variant : 'tile';
+    const icon = typeof n.icon === 'string' && ICON.test(n.icon) ? n.icon : s.icon;
+    const name = typeof n.name === 'string' && n.name ? n.name : s.name;
+    const showIcon = n.show_icon !== false, showName = n.show_name !== false, showState = n.show_state !== false;
+    const limit = variant === 'tile' ? 1 : MAX_QUICK_ACTIONS;
+    const allowed = Array.isArray(n.quick_actions) ? n.quick_actions : null;
+    const actions = (allowed ? allowed.map(id => s.actions.find(a => a.id === id)).filter(Boolean) : s.actions).slice(0, limit);
+    const spoken = [name, s.value, s.secondary].filter(Boolean).join(', ');
+    const style = styleAttr(appearanceVars(n));
+    const line = showState && (s.value || s.secondary) ? `<span class="hat-l-line">${s.value ? `<span class="hat-l-value">${esc(s.value)}</span>` : ''}${s.secondary && variant !== 'compact' ? `<span class="hat-l-secondary">${esc(s.secondary)}</span>` : ''}</span>` : '';
+    const main = `<div class="hat-l-main" role="button" tabindex="0" data-hat-open aria-label="${esc(spoken || name || icon)}">`
+      + (showIcon ? `<span class="hat-l-icon" aria-hidden="true"><ha-icon icon="${esc(icon)}"></ha-icon></span>` : '')
+      + `<span class="hat-l-text">${showName && name ? `<span class="hat-l-name">${esc(name)}</span>` : ''}${line}</span></div>`;
+    const summaryRow = variant === 'compact' && showState && s.secondary ? `<div class="hat-l-summary">${esc(s.secondary)}</div>` : '';
+    const buttons = actions.length ? `<div class="hat-l-actions">${actions.map(a => `<button type="button" data-hat-action="${esc(a.id)}" aria-label="${esc(a.label)}"${variant === 'button' ? ` title="${esc(a.label)}"` : ''}${a.disabled ? ' disabled' : ''}>${a.icon ? `<ha-icon icon="${esc(a.icon)}" aria-hidden="true"></ha-icon>` : ''}<span class="hat-l-action-label">${esc(a.label)}</span></button>`).join('')}</div>` : '';
+    return `<div class="hat-l" data-variant="${variant}" data-appearance="${esc(APPEARANCES.includes(n.appearance) ? n.appearance : 'card')}" data-state="${s.state}"${style ? ` style="${esc(style)}"` : ''}>${main}${summaryRow}${buttons}</div>`;
+  }
+  // The original DB1 tile API: one value, one secondary line, one action.
+  function tileMarkup({icon, name, value, secondary, state, actionLabel} = {}, esc) {
+    return renderSummary({variant:'tile'}, {icon, name, value, secondary, state, actions:actionLabel ? [{id:'primary', label:actionLabel}] : []}, esc);
+  }
+  // Calls spec.summary(hass, normalized) and renders it; a throwing summary
+  // renders an idle surface instead of breaking the dashboard.
+  function renderCardSummary(spec, hass, normalized, esc) {
+    let summary;
+    try { summary = typeof spec?.summary === 'function' ? spec.summary(hass, normalized) : null; } catch (_) { summary = null; }
+    return renderSummary(normalized, summary || {state:'idle'}, esc);
+  }
+
+  // ---- editor ---------------------------------------------------------------
+  const LABELS = {
+    title:['Title', 'Tytuł'], variant:['Card size', 'Rozmiar karty'], appearance_group:['Appearance', 'Wygląd'],
+    interactions_group:['Interactions', 'Interakcje'], content_group:['Content', 'Zawartość'],
+    appearance:['Style', 'Styl'], accent:['Colour', 'Kolor'], icon:['Icon', 'Ikona'], name:['Name', 'Nazwa'],
+    show_icon:['Show icon', 'Pokaż ikonę'], show_name:['Show name', 'Pokaż nazwę'], show_state:['Show state', 'Pokaż stan'],
+    show_header:['Show header', 'Pokaż nagłówek'], show_help:['Show help', 'Pokaż pomoc'], show_support:['Show support (administrator)', 'Pokaż wsparcie (administrator)'],
+    tap_target:['Tap action', 'Akcja dotknięcia'], hold_action:['Hold action', 'Akcja przytrzymania'], double_tap_action:['Double tap action', 'Akcja podwójnego dotknięcia'],
+    tap_entity:['Entity for details', 'Encja do szczegółów'], navigation_path:['Navigation path', 'Ścieżka widoku'],
+    tabs:['Visible tabs', 'Widoczne zakładki'], default_tab:['First tab', 'Pierwsza zakładka'], quick_actions:['Quick actions (max 3)', 'Szybkie akcje (maks. 3)'],
+  };
+  const OPTION_LABELS = {
+    button:['Button', 'Przycisk'], tile:['Tile', 'Kafelek'], compact:['Compact', 'Kompaktowa'], full:['Full', 'Pełna'],
+    card:['Card', 'Karta'], flat:['Flat (no background)', 'Płaska (bez tła)'], pill:['Pill', 'Pigułka'],
+    state:['By state', 'Według stanu'], theme:['Theme colour', 'Kolor motywu'],
+    none:['Nothing', 'Nic'], 'more-info':['Entity details', 'Szczegóły encji'], navigate:['Open view', 'Otwórz widok'],
+  };
+  const OPTION_LABEL_FULL_ACTION = ['Open full card', 'Otwórz pełną kartę'];
+  function editorLabels(language = 'en') {
+    const i = String(language).startsWith('pl') ? 1 : 0;
+    return Object.fromEntries(Object.entries(LABELS).map(([k, v]) => [k, v[i]]));
+  }
+  // ha-form schema. Pass {config} to hide fields that do not apply (entity
+  // only for more-info, path only for navigate); omit it for the full list.
+  function editorSchema(spec = {}, options = {}) {
+    const s = checkSpec(spec), language = options.language || 'en', i = String(language).startsWith('pl') ? 1 : 0;
+    const config = options.config, opt = id => ({value:id, label:OPTION_LABELS[id][i]});
+    const action = id => id === 'full' ? {value:'full', label:OPTION_LABEL_FULL_ACTION[i]} : opt(id);
+    const select = (ids, make = opt, extra = {}) => ({select:{mode:'dropdown', options:ids.map(make), ...extra}});
+    const kinds = config ? ['tap_target', 'hold_action', 'double_tap_action'].map(k => typeof config[k] === 'string' ? config[k] : config[k]?.action) : null;
+    const content = [{name:'title', selector:{text:{}}}];
+    if (s.tabs.length) {
+      const tabOptions = s.tabs.map(id => ({value:id, label:label(spec.tabLabels?.[id] ?? id, language)}));
+      const visible = config && Array.isArray(config.tabs) && config.tabs.length ? tabOptions.filter(o => config.tabs.includes(o.value)) : tabOptions;
+      content.push({name:'tabs', selector:{select:{multiple:true, mode:'list', options:tabOptions}}}, {name:'default_tab', selector:{select:{mode:'dropdown', options:visible}}});
+    }
+    for (const [key, scope] of Object.entries(spec.scope || {})) {
+      const selector = scope.selector === 'entity' ? {entity:{multiple:!!scope.multiple, ...(scope.domain ? {filter:{domain:scope.domain}} : {})}}
+        : scope.selector === 'area' ? {area:{multiple:!!scope.multiple}}
+          : scope.selector === 'select' ? {select:{multiple:!!scope.multiple, mode:'dropdown', options:scope.options.map(o => typeof o === 'object' ? {value:o.value, label:label(o.label ?? o.value, language)} : {value:o, label:String(o)})}}
+            : {text:{}};
+      content.push({name:key, selector});
+    }
+    if (s.quick.length) content.push({name:'quick_actions', selector:{select:{multiple:true, mode:'list', options:s.quick.map(a => ({value:a.id, label:label(a.label ?? a.id, language)}))}}});
+    content.push({name:'show_header', selector:{boolean:{}}}, {name:'show_help', selector:{boolean:{}}}, {name:'show_support', selector:{boolean:{}}});
+    const appearance = [
+      {name:'appearance', selector:select(APPEARANCES)}, {name:'accent', selector:select(ACCENTS)},
+      {name:'icon', selector:{icon:{}}}, {name:'name', selector:{text:{}}},
+      {name:'show_icon', selector:{boolean:{}}}, {name:'show_name', selector:{boolean:{}}}, {name:'show_state', selector:{boolean:{}}},
+    ];
+    const interactions = [
+      {name:'tap_target', selector:select(TAP_KINDS, action)},
+      {name:'hold_action', selector:select(GESTURE_KINDS, action)},
+      {name:'double_tap_action', selector:select(GESTURE_KINDS, action)},
+    ];
+    if (!kinds || kinds.includes('more-info')) interactions.push({name:'tap_entity', selector:{entity:{}}});
+    if (!kinds || kinds.includes('navigate')) interactions.push({name:'navigation_path', selector:{navigation:{}}});
+    return [
+      {name:'variant', selector:select(s.variants)},
+      {name:'content_group', type:'expandable', flatten:true, schema:content},
+      {name:'appearance_group', type:'expandable', flatten:true, schema:appearance},
+      {name:'interactions_group', type:'expandable', flatten:true, schema:interactions},
+    ];
+  }
+  const fieldNames = schema => schema.flatMap(item => item.type === 'expandable' ? fieldNames(item.schema) : [item.name]);
+  // HA getConfigForm() result (HA 2025.2+): {schema, computeLabel, assertConfig}.
+  function configForm(spec = {}, options = {}) {
+    const labels = editorLabels(options.language);
+    return {schema:editorSchema(spec, options), computeLabel:item => labels[item.name] ?? item.name,
+      assertConfig:config => { normalizeCardLayoutConfig(config, spec); }};
+  }
+  // Applies an ha-form value-changed value to the stored config and removes
+  // every DB1 key that equals its default, so YAML stays minimal. Keys the
+  // form does not own (type, tool options, unknown legacy keys) are kept.
+  function mergeEditorValue(config = {}, value = {}, spec = {}) {
+    const s = checkSpec(spec), out = {...config}, owned = fieldNames(editorSchema(spec));
+    for (const key of owned) {
+      if (own(value, key) && value[key] !== undefined && value[key] !== null && value[key] !== '') out[key] = copy(value[key]);
+      else delete out[key];
+    }
+    for (const [key, item] of Object.entries(value)) if (!owned.includes(key) && item !== undefined) out[key] = copy(item);
+    // A chosen size wins over legacy compact:true at render time, so compact is kept:
+    // clearing the size brings the card back to its earlier layout. Only a pure
+    // alias (variant compact on a tool without legacy compact rendering) is dropped.
+    if (out.variant === 'compact' && !spec.legacyCompact) delete out.compact;
+    for (const key of [...BOOLEANS, 'appearance', 'accent', 'tap_target', 'hold_action', 'double_tap_action']) if (own(out, key) && out[key] === s.defaults[key]) delete out[key];
+    const kinds = ['tap_target', 'hold_action', 'double_tap_action'].map(k => typeof out[k] === 'string' ? out[k] : out[k]?.action ?? (k === 'tap_target' ? 'full' : 'none'));
+    if (!kinds.includes('more-info')) delete out.tap_entity;
+    if (!kinds.includes('navigate')) delete out.navigation_path;
+    if (s.tabs.length) {
+      const visible = Array.isArray(out.tabs) && out.tabs.length ? out.tabs : s.tabs;
+      if (Array.isArray(out.tabs) && (!out.tabs.length || (out.tabs.length === s.tabs.length && out.tabs.every((id, n) => id === s.tabs[n])))) delete out.tabs;
+      if (own(out, 'default_tab') && (out.default_tab === defaultTabFor(spec, visible) || !visible.includes(out.default_tab))) delete out.default_tab;
+    }
+    if (Array.isArray(out.quick_actions)) {
+      const fallback = defaultQuickActions(s);
+      if (out.quick_actions.length === fallback.length && out.quick_actions.every((id, n) => id === fallback[n])) delete out.quick_actions;
+    }
+    for (const key of Object.keys(spec.scope || {})) if (Array.isArray(out[key]) && !out[key].length) delete out[key];
+    return out;
+  }
+
+  // ---- registration -------------------------------------------------------
+  // A resource loaded twice (HACS + manual, two dashboards) must not throw.
+  function registerCardOnce(win, tag, ctor, customCardEntry) {
+    let defined = false, listed = false;
+    if (!win.customElements.get(tag)) { win.customElements.define(tag, ctor); defined = true; }
+    if (customCardEntry) {
+      if (!Array.isArray(win.customCards)) win.customCards = [];
+      if (!win.customCards.some(card => card && card.type === customCardEntry.type)) { win.customCards.push({...customCardEntry}); listed = true; }
+    }
+    return {defined, listed};
+  }
+
+  return {
+    VARIANTS, METRICS, GRID:copy(GRID), DIALOG_TAG, layoutCss, tileCss:layoutCss,
+    normalizeCardLayoutConfig, cardGridOptions, cardSize, estimateRows,
+    tapAction, fireTapAction, bindCardActions, fullConfigFor, defineFullCardDialog, openFullCardDialog,
+    appearanceVars, renderSummary, renderCardSummary, tileMarkup,
+    editorSchema, editorLabels, configForm, mergeEditorValue, registerCardOnce,
+  };
+}
+// HA_CARD_LAYOUT_END
+
+  // DB1 sizes from the shared HA Tools layout module. Keys read before 4.4.0 stay
+  // lenient (the card keeps its own fallbacks), so earlier YAML never starts
+  // throwing; a card without `variant` keeps its earlier layout and grid.
+  const CARD_LAYOUT = createCardLayoutV1();
+  const SMART_LAYOUT_SPEC = {
+    lenientKeys:['title','variant','compact','tap_target','default_tab','show_help','show_support'],
+    tapAliases:{panel:'full'},
+    fullGrid:{columns:12,min_rows:3,min_columns:6}, fullCardSize:5, compactCardSize:4,
+  };
+  const smartEscapeV44 = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+  // Today's energy entities of HA Tools Email, found by platform and translation
+  // key (never by entity_id). Reading them needs no WebSocket call, so household
+  // members get the same summary as administrators.
+  const SMART_ENERGY_KEYS = ['energy_today','energy_today_cost','energy_zone','energy_next_cheap'];
+  const smartEntityIndexes = new WeakMap();
+  const smartEnergyEntitiesV44 = hass => {
+    const registry = hass?.entities;
+    if (!registry || typeof registry !== 'object') return null;
+    let index = smartEntityIndexes.get(registry);
+    if (!index) {
+      index = {};
+      for (const item of Object.values(registry)) {
+        if (item?.platform !== 'ha_tools_email' || typeof item.entity_id !== 'string' || !item.entity_id.startsWith('sensor.')) continue;
+        if (SMART_ENERGY_KEYS.includes(item.translation_key)) index[item.translation_key] ||= item.entity_id;
+      }
+      index.any = !!(index.energy_today || index.energy_today_cost || index.energy_zone);
+      smartEntityIndexes.set(registry, index);
+    }
+    return index;
+  };
+  const smartKnownState = state => state && typeof state.state === 'string' && !['unknown','unavailable',''].includes(state.state) ? state : null;
+  const smartNumeric = value => (typeof value === 'number' || typeof value === 'string' && value.trim() !== '') && Number.isFinite(Number(value));
+  // The Energy Optimizer 4.1.0 button line, so the two buttons agree side by side:
+  // "4,5 kWh · 4,94 zł" with "Taryfa <zone> · tania od HH:MM"; an expensive zone is warn.
+  const smartEntitySummaryV44 = (hass, index) => {
+    const pl = String(languageOf(hass)).startsWith('pl'), t = (en, polish) => pl ? polish : en;
+    const format = createFormatUi.forHass(hass), states = hass?.states || {}, read = key => smartKnownState(index[key] ? states[index[key]] : null);
+    const kwh = read('energy_today')?.state, cost = read('energy_today_cost'), currency = cost?.attributes?.unit_of_measurement;
+    const zone = read('energy_zone'), classification = zone?.attributes?.classification || null;
+    const zoneLabel = zone ? (typeof zone.attributes?.label === 'string' && zone.attributes.label.trim() ? zone.attributes.label : zone.state) : null;
+    const nextRaw = read('energy_next_cheap')?.state;
+    const nextCheap = typeof nextRaw === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(nextRaw) && Number.isFinite(Date.parse(nextRaw)) ? nextRaw : null;
+    const kwhText = smartNumeric(kwh) ? `${format.number(kwh,{minimumFractionDigits:1,maximumFractionDigits:1})} kWh` : '';
+    const costText = smartNumeric(cost?.state) && typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) ? format.reportMoney(cost.state,currency) : '';
+    const parts = [kwhText, costText].filter(Boolean);
+    const secondary = [];
+    if (zoneLabel) secondary.push(`${t('Tariff','Taryfa')} ${zoneLabel}`);
+    if (classification !== 'cheap' && nextCheap && Date.parse(nextCheap) > Date.now()) secondary.push(`${t('cheap from','tania od')} ${format.clock(nextCheap)}`);
+    return {value:parts.length ? parts.join(' · ') : t('Unknown','Brak danych'), secondary:secondary.join(' · '),
+      state:classification === 'expensive' ? 'warn' : parts.length || zoneLabel ? 'ok' : 'idle', kwhText, costText};
+  };
+  // variant: button. In the scaffold (own-analysis) mode the report card stays
+  // hidden under the button and only feeds its numbers.
+  const SMART_BUTTON_CSS = `:host([data-smart-size=button]){display:block;block-size:100%;min-inline-size:0}
+:host([data-smart-size=button]) ha-card.card{display:none!important}
+[data-smart-button]{block-size:100%}
+@container (max-width:140px){.hat-l[data-variant=button] [data-smart-rest]{display:none}}
+.hat-l[data-state=warn]:not([style*="--hat-l-accent"]),.hat-l[data-state=error]:not([style*="--hat-l-accent"]){background:color-mix(in srgb,var(--hat-l-state) 22%,var(--hat-l-bg))}`;
 
   class HASmartReports extends HTMLElement {
     constructor() {
@@ -4087,6 +4711,8 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       this._tariffGuard?.resume();
       this._featureAccessGuard?.resume();
       this._tariffGuard?.observe();
+      // A button with HA Tools Email energy entities renders from them alone.
+      if (this._buttonEntityV44 || this._buttonEntityWantedV44(this._hass)) { this._syncButtonModeV44(); return; }
       this._renderScaffold();
       this._syncTheme();
       this._syncTabs();
@@ -4094,6 +4720,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
     }
 
     disconnectedCallback() {
+      this._unbindButtonV44?.(); this._unbindButtonV44 = null; this._buttonHtmlV44 = null;
       this._stopPlacementV53();
       this._reportPanelV53?.sourceDisconnected();
       this._connected = false;
@@ -4113,6 +4740,13 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
     }
 
     set hass(hass) {
+      if (this._fullDialogV44?.isConnected) this._fullDialogV44.hass = hass; else this._fullDialogV44 = null;
+      if (this._buttonEntityWantedV44(hass)) {
+        this._hass = hass; this._language = languageOf(hass);
+        this._syncButtonModeV44();
+        return;
+      }
+      if (this._buttonEntityV44) { this._hass = hass; this._syncButtonModeV44(); }
       // Capture scalar values: HA can mutate the same user/config/hass object.
       const measurementBinding = { present: !!hass, connection: hass?.connection ?? null,
         user: hass?.user?.id ?? null, zone: hass?.config?.time_zone ?? null };
@@ -4146,6 +4780,11 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
         this._syncTabs();
       }
       if (this._connected && hass && this._backgroundRefreshDue()) this._scheduleRefresh(false);
+      // A tile or compact showing today's HA Tools Email energy follows those sensors between report reads.
+      if (this._tileEntityKeyV44 !== undefined && this._scaffoldRendered && ['tile','compact'].includes(this._config.variant) && this._simpleReport() && this._activeTab === 'energy' && this._analysisMode !== 'calendar') {
+        const index = smartEnergyEntitiesV44(hass);
+        if (!index?.any || this._entityStateKeyV44(index) !== this._tileEntityKeyV44) this._renderEnergyState();
+      }
     }
 
     _backgroundRefreshDue() {
@@ -4202,6 +4841,10 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
     }
 
     setConfig(config) {
+      const raw = config && typeof config === 'object' && !Array.isArray(config) ? config : {};
+      // Throws only for invalid keys introduced in 4.4.0, before any state changes.
+      const layout = CARD_LAYOUT.normalizeCardLayoutConfig(raw, SMART_LAYOUT_SPEC);
+      this._layoutV44 = layout; this._rawConfigV44 = raw; this._ownSummaryV44 = null;
       this._reportPanelV53?.close();
       this._dashboardPlacementV53?.close();
       this._calendarAccessGate?.stop();this._featureAccessV53?.stop();
@@ -4231,7 +4874,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
           : null,
         currency,
         compare_previous_period: next.compare_previous_period === true,
-        variant: ['tile','compact','full'].includes(next.variant)?next.variant:next.compact===true?'compact':'full',
+        variant: ['button','tile','compact','full'].includes(next.variant)?next.variant:next.compact===true?'compact':'full',
         tap_target:next.tap_target==='panel'?'panel':'full',
         default_tab: ['energy','automations','system'].includes(next.default_tab)?next.default_tab:'energy',
       };
@@ -4246,11 +4889,113 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
         this._syncTabs();
         this._scheduleRefresh(true);
       }
+      this._syncButtonModeV44();
     }
 
-    getCardSize() { return this._simpleReport()?(this._config.variant==='tile'?1:4):5; }
+    getCardSize() { return CARD_LAYOUT.cardSize(this._layoutV44 || {variant:null}, SMART_LAYOUT_SPEC, {expanded:this._simpleExpanded === true}); }
 
-    getGridOptions() { return this._simpleReport()?{columns:this._config.variant==='tile'?6:12,rows:this.getCardSize(),min_rows:1,min_columns:6}:{ columns: 12, min_rows: 3, min_columns: 6 }; }
+    getGridOptions() { return CARD_LAYOUT.cardGridOptions(this._layoutV44 || {variant:null}, SMART_LAYOUT_SPEC, {expanded:this._simpleExpanded === true}); }
+
+    // ---- 4.4.0 button size ----------------------------------------------------
+    _entityStateKeyV44(index) {
+      const states = this._hass?.states || {};
+      return SMART_ENERGY_KEYS.map(key => { const state = index[key] ? states[index[key]] : null; return state ? `${state.state}|${state.attributes?.label ?? ''}|${state.attributes?.classification ?? ''}|${state.attributes?.unit_of_measurement ?? ''}` : ''; }).join('\n');
+    }
+
+    _buttonEntityWantedV44(hass) {
+      return this._config.variant === 'button' && smartEnergyEntitiesV44(hass)?.any === true;
+    }
+
+    // Entity mode renders the shared button alone (no report scaffold, no WebSocket);
+    // without the entities the button shows the card's own analysis, as the tile does.
+    _syncButtonModeV44() {
+      if (this._buttonEntityWantedV44(this._hass)) {
+        if (!this._buttonEntityV44) { this._buttonEntityV44 = true; this._teardownScaffoldV44(); }
+        if (this._connected) this._renderButtonV44();
+        return;
+      }
+      if (this._buttonEntityV44) {
+        this._buttonEntityV44 = false; this._clearButtonV44(); this.shadowRoot.replaceChildren();
+        if (this._connected) {
+          this._renderScaffold(); this._syncTheme(); this._syncTabs();
+          if (this._hass) this._scheduleRefresh(true);
+        }
+        return;
+      }
+      if (this._config.variant === 'button' && this._scaffoldRendered) this._renderButtonV44();
+      else this._clearButtonV44();
+    }
+
+    _teardownScaffoldV44() {
+      this._stopPlacementV53();
+      this._calendarAccessGate?.stop(); this._featureAccessV53?.stop(); this._calendarHost?.stop();
+      this._navigationObserver?.disconnect(); this._navigationObserver = null;
+      this._exportDialog?.destroy(); this._exportDialog = null;
+      if (this._refreshTimer !== null) clearTimeout(this._refreshTimer);
+      this._refreshTimer = null;
+      this._invalidateEnergyRequest();
+      this._clearButtonV44();
+      this.shadowRoot.replaceChildren();
+      this._scaffoldRendered = false; this._themeSynced = false;
+    }
+
+    _clearButtonV44() {
+      this._unbindButtonV44?.(); this._unbindButtonV44 = null; this._buttonHtmlV44 = null;
+      for (const node of this.shadowRoot.querySelectorAll('[data-smart-button],[data-smart-button-style]')) node.remove();
+      if (this.hasAttribute('data-smart-size')) this.removeAttribute('data-smart-size');
+    }
+
+    _smartSummaryV44() {
+      const hass = this._hass, pl = String(languageOf(hass)).startsWith('pl');
+      const base = {icon:'mdi:chart-box-outline', name:this._config.title, actions:[]};
+      const index = smartEnergyEntitiesV44(hass);
+      if (index?.any) return {...base, ...smartEntitySummaryV44(hass, index)};
+      return {...base, value:pl ? 'Brak danych' : 'Unknown', secondary:'', state:'idle', ...(this._ownSummaryV44 || {})};
+    }
+
+    _renderButtonV44() {
+      const root = this.shadowRoot;
+      if (this.getAttribute('data-smart-size') !== 'button') this.setAttribute('data-smart-size', 'button');
+      let mount = root.querySelector('[data-smart-button]');
+      if (!mount) {
+        this._unbindButtonV44?.(); this._unbindButtonV44 = null; this._buttonHtmlV44 = null;
+        const style = document.createElement('style'); style.dataset.smartButtonStyle = ''; style.textContent = CARD_LAYOUT.layoutCss + SMART_BUTTON_CSS;
+        mount = document.createElement('div'); mount.dataset.smartButton = '';
+        root.append(style, mount);
+      }
+      let summary = null;
+      try { summary = this._smartSummaryV44(); } catch (_) { summary = null; }
+      const layout = this._layoutV44 || {variant:'button'};
+      let html = CARD_LAYOUT.renderSummary(layout, summary || {icon:'mdi:chart-box-outline', name:this._config.title, value:'—', state:'idle'}, smartEscapeV44);
+      // Like the tile, a button 140 px wide or less keeps only "5,5 kWh", never a cut "kWh · …"
+      // (below 240 px the module already drops the secondary line); the spoken label stays whole.
+      const value = typeof summary?.value === 'string' ? summary.value : '', cut = value.indexOf(' · ');
+      if (cut > 0 && / kWh$/.test(value.slice(0, cut))) {
+        html = html.replace(`<span class="hat-l-value">${smartEscapeV44(value)}</span>`,
+          `<span class="hat-l-value">${smartEscapeV44(value.slice(0, cut))}<span data-smart-rest>${smartEscapeV44(value.slice(cut))}</span></span>`);
+      }
+      if (html !== this._buttonHtmlV44 || !this._unbindButtonV44) {
+        const focused = root.activeElement?.hasAttribute?.('data-hat-open');
+        this._unbindButtonV44?.();
+        mount.innerHTML = html; this._buttonHtmlV44 = html;
+        const target = mount.querySelector('[data-hat-open]');
+        const gesture = which => CARD_LAYOUT.tapAction(layout, which).kind !== 'none' ? () => this._buttonGestureV44(which) : undefined;
+        this._unbindButtonV44 = target ? CARD_LAYOUT.bindCardActions(target, {tap:() => this._buttonGestureV44('tap'), hold:gesture('hold'), doubleTap:gesture('double_tap')}) : null;
+        if (focused) target?.focus({preventScroll:true});
+      }
+    }
+
+    // Tap opens the full report in the shared dialog; more-info and navigate use HA's own events.
+    _buttonGestureV44(which) {
+      if (this.preview === true || !this.isConnected) return false;
+      const action = CARD_LAYOUT.tapAction(this._layoutV44 || {}, which);
+      if (action.kind === 'open-full') {
+        this._fullDialogV44 = CARD_LAYOUT.openFullCardDialog(this, 'ha-smart-reports', CARD_LAYOUT.fullConfigFor(this._rawConfigV44 || {}),
+          {hass:this._hass, title:this._config.title, language:languageOf(this._hass), opener:this.shadowRoot.querySelector('[data-hat-open]')});
+        return true;
+      }
+      return CARD_LAYOUT.fireTapAction(this, action);
+    }
 
     static get version() { return VERSION; }
 
@@ -4290,11 +5035,23 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
           [data-smart-simple=compact] .smart-simple-status{grid-column:2;grid-row:1;align-self:center;text-align:end}
           [data-smart-simple=compact]>:not(h2):not(.smart-simple-status){grid-column:1/-1}
           [data-smart-simple=tile]{position:relative;height:56px;grid-template-columns:32px minmax(0,1fr);gap:0 8px;padding:8px}
-          [data-smart-simple=tile] ha-icon{grid-column:1;grid-row:1/3;align-self:center;display:flex;align-items:center;justify-content:center;width:32px;height:32px;--mdc-icon-size:20px;border-radius:50%;color:var(--primary-color);background:color-mix(in srgb,var(--primary-color) 14%,transparent)}
+          [data-smart-simple=tile] ha-icon{grid-column:1;grid-row:1/3;align-self:center;display:flex;align-items:center;justify-content:center;width:32px;height:32px;--mdc-icon-size:20px;border-radius:50%;color:var(--ha-tools-accent,var(--sr-tile-state));background:color-mix(in srgb,var(--ha-tools-accent,var(--sr-tile-state)) 18%,transparent)}
+          [data-smart-simple=tile]{--sr-tile-state:var(--disabled-text-color,var(--secondary-text-color,#727272))}[data-smart-simple=tile][data-smart-state=ok]{--sr-tile-state:var(--success-color,#43a047)}[data-smart-simple=tile][data-smart-state=warn]{--sr-tile-state:var(--warning-color,#ffa600)}
+          [data-smart-simple=tile][data-smart-state=warn]:not([data-smart-accent]){background:color-mix(in srgb,var(--sr-tile-state) 22%,transparent)}
           [data-smart-simple=tile] h2{grid-column:2;align-self:end;pointer-events:none}
           [data-smart-simple=tile] [data-smart-import]{grid-column:2;font-size:12px;line-height:16px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
           [data-smart-simple=tile] button{position:absolute;inset:0;width:100%;height:100%;min-height:44px;min-width:44px;padding:0;border:0;background:transparent;border-radius:inherit}
           [data-smart-simple=tile] button:focus-visible{outline:3px solid var(--primary-color);outline-offset:-3px}
+          .card[data-smart-appearance=pill][data-smart-size=tile]{border-radius:var(--ha-tools-card-radius,999px)}
+          .card[data-smart-appearance=pill][data-smart-size=compact]{border-radius:var(--ha-tools-card-radius,28px)}
+          .card[data-smart-appearance=flat]{background:var(--ha-tools-card-background,transparent);border:var(--ha-tools-card-border,none);box-shadow:none}
+          [data-smart-hide~=icon]>ha-icon,[data-smart-hide~=name]>h2,[data-smart-simple=tile][data-smart-hide~=state] [data-smart-import],[data-smart-simple=compact][data-smart-hide~=state] .smart-simple-status{display:none}
+          [data-smart-simple=tile][data-smart-hide~=icon]{grid-template-columns:minmax(0,1fr)}[data-smart-simple=tile][data-smart-hide~=icon]>h2,[data-smart-simple=tile][data-smart-hide~=icon]>[data-smart-import]{grid-column:1}
+          [data-smart-simple=tile][data-smart-hide~=name] [data-smart-import]{grid-row:1/3;align-self:center}
+          [data-smart-accent=theme]>ha-icon{color:var(--ha-tools-accent,var(--primary-color));background:color-mix(in srgb,var(--ha-tools-accent,var(--primary-color)) 14%,transparent)}
+          @container smart-report (max-width:140px){[data-smart-simple=tile]{column-gap:6px;padding:8px 6px}[data-smart-simple=tile] h2,[data-smart-simple=tile] [data-smart-rest]{display:none}[data-smart-simple=tile] [data-smart-import]{grid-row:1/3;align-self:center}}
+          @container smart-report (max-width:90px){[data-smart-simple=tile]{grid-template-columns:minmax(0,1fr)}[data-smart-simple=tile] ha-icon{display:none}[data-smart-simple=tile]>h2,[data-smart-simple=tile]>[data-smart-import]{grid-column:1}}
+          .card.smart-simple-card [data-smart-simple=tile]{height:calc(56px - 2 * var(--ha-card-border-width,1px))}
 
         </style>
         <ha-card class="card">
@@ -4515,7 +5272,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
     }
 
     _scheduleRefresh(immediate) {
-      if (!this._connected || !this._hass) return;
+      if (!this._connected || !this._hass || this._buttonEntityV44) return;
       if (immediate && this._refreshTimer !== null) {
         clearTimeout(this._refreshTimer);
         this._refreshTimer = null;
@@ -4531,7 +5288,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
     }
 
     async _runRefresh() {
-      if (!this._connected || !this._hass || this._simpleReport()&&this._activeTab!=='energy') return;
+      if (!this._connected || !this._hass || this._buttonEntityV44 || this._simpleReport()&&this._activeTab!=='energy') return;
       this._lastRefreshStartedAt = Date.now();
       try {
         if (this._activeTab === null) return;
@@ -5756,11 +6513,13 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       return block;
     }
 
-    _simpleReport(){return ['tile','compact'].includes(this._config.variant)&&!this._simpleExpanded;}
+    _simpleReport(){return ['button','tile','compact'].includes(this._config.variant)&&!this._simpleExpanded;}
 
     _syncVariantChrome(){
       if(!this._scaffoldRendered)return;
-      const simple=this._simpleReport(),root=this.shadowRoot;root.querySelector('.card').classList.toggle('smart-simple-card',simple);this._syncDashboardPlacementV53();this._syncHelpV53();
+      const simple=this._simpleReport(),root=this.shadowRoot;root.querySelector('.card').classList.toggle('smart-simple-card',simple);
+      const card=root.querySelector('.card'),appearance=simple&&['tile','compact'].includes(this._config.variant)&&['flat','pill'].includes(this._layoutV44?.appearance)?this._layoutV44.appearance:'';
+      if(appearance){card.dataset.smartAppearance=appearance;card.dataset.smartSize=this._config.variant;}else if(card.hasAttribute('data-smart-appearance')){delete card.dataset.smartAppearance;delete card.dataset.smartSize;}this._syncDashboardPlacementV53();this._syncHelpV53();
       root.querySelector('.header').hidden=simple;
       root.getElementById('energyToolbar').hidden=simple||this._activeTab!=='energy'||this._analysisMode==='calendar';
       root.querySelector('[data-smart-access-settings]').hidden=simple||!this._canManageAccess();
@@ -5831,6 +6590,8 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
 
     _openReportV53(opener) {
       if(!this.isConnected||this.preview||this._hass?.user?.is_active===false||!this._hass?.user?.id||this._hass?.connection?.connected===false||window.navigator.onLine===false)return false;
+      const action=CARD_LAYOUT.tapAction(this._layoutV44||{});
+      if(!this._inReportPanelV53&&(action.kind==='more-info'||action.kind==='navigate'))return CARD_LAYOUT.fireTapAction(this,action);
       if(this._config.tap_target==='panel'&&!this._inReportPanelV53){
         this._reportPanelV53 ||= createSmartReportPanelV53({host:this,getHass:()=>this._hass,getConfig:()=>this._config,getSourceKey:()=>this._config,
           getSelection:()=>({tab:this._simpleFullTab||this._activeTab,recordedPeriod:this._period,energyView:this._energyView,analysisMode:this._analysisMode,calendarSelection:this._calendarHost?.selection()}),
@@ -5852,7 +6613,8 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       const pl=String(languageOf(this._hass)).startsWith('pl'),t=(en,polish)=>pl?polish:en;
       const focused=this.shadowRoot.activeElement?.matches('[data-smart-open]');
       const section=document.createElement('section');section.dataset.smartSimple=this._config.variant;
-      const heading=document.createElement('h2');heading.textContent=this._config.title;section.append(heading);
+      const surfaceName=typeof this._layoutV44?.name==='string'&&this._layoutV44.name?this._layoutV44.name:this._config.title;
+      const heading=document.createElement('h2');heading.textContent=surfaceName;section.append(heading);
       const ready=['ready','partial','no_data'].includes(state.status),snapshot=calendar?state.snapshot:null;
       const period=snapshot?.period||state.period||{};
       const number=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&v.trim()!==''&&Number.isFinite(Number(v))?Number(v):null;
@@ -5883,18 +6645,43 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
         }
       }
       const periodText=calendar?({day:t('Day','Dzień'),week:t('Week','Tydzień'),month:t('Month','Miesiąc'),year:t('Year','Rok')}[period.kind]||''):(period.key==='1d'?this._t('Today'):period.key==='30d'?this._t('30 days'):this._t('7 days'));
+      if(this._config.variant==='button'){
+        // Without HA Tools Email entities the button shows this card's own analysis, in the shared button line format.
+        const ui=createFormatUi.forHass(this._hass),parts=[],kwh=number(energy),money=number(cost);
+        if(ready&&kwh!==null)parts.push(`${ui.number(kwh,{minimumFractionDigits:1,maximumFractionDigits:1})} kWh`);
+        if(ready&&money!==null&&typeof currency==='string'&&/^[A-Z]{3}$/.test(currency))parts.push(`${!calendar&&state.cost?.method==='flat_rate_estimate'?'≈ ':''}${ui.reportMoney(money,currency)}`);
+        this._ownSummaryV44={value:parts.length?parts.join(' · '):['idle','loading'].includes(state.status)?t('Loading…','Wczytywanie…'):t('Unknown','Brak danych'),secondary:parts.length?periodText:'',state:parts.length?'ok':'idle'};
+        container.replaceChildren();this._syncVariantChrome();this._renderButtonV44();return;
+      }
       const status=document.createElement('p');status.className='smart-simple-status';status.setAttribute('role','status');
       status.textContent=ready?periodText:['idle','loading'].includes(state.status)?t('Loading report…','Wczytywanie raportu…'):t('Report data unavailable','Dane raportu niedostępne');section.append(status);
       const primary=document.createElement('strong');primary.dataset.smartImport='';primary.textContent=format(energy,'kWh');section.append(primary);
       const costLine=document.createElement('span');costLine.dataset.smartCost='';costLine.textContent=`${calendar?t('Period cost','Koszt okresu'):this._t(state.cost?.method==='flat_rate_estimate'?'Estimated cost':'Actual cost')}: ${format(cost,currency)}`;
       if(this._config.variant==='tile'){
-        const icon=document.createElement('ha-icon');icon.setAttribute('icon','mdi:chart-box-outline');icon.setAttribute('aria-hidden','true');section.prepend(icon);
+        const icon=document.createElement('ha-icon');icon.setAttribute('icon',this._layoutV44?.icon||'mdi:chart-box-outline');icon.setAttribute('aria-hidden','true');section.prepend(icon);
         const brief=(v,unit)=>{const n=number(v);return n===null?'—':`${n!==0&&Math.abs(n)<0.01?this._formatReportChange(n).replace(/^\+/,''):this._formatNumber(n,2).replace(/([.,]\d*?[1-9])0+$|[.,]0+$/, '$1')}${unit?' '+unit:''}`;};
-        heading.textContent=`${periodText} · ${this._config.title}`;heading.title=heading.textContent;
-        primary.textContent=`${brief(energy,'kWh')} · ${!calendar&&state.cost?.method==='flat_rate_estimate'?'≈ ':''}${brief(cost,pl&&currency==='PLN'?'zł':currency)}`;
+        // 4.4.0: the tile names itself like the button; the period stays in the tooltip and the spoken description.
+        heading.textContent=surfaceName;heading.title=surfaceName;
+        let lead=brief(energy,'kWh'),rest=`${!calendar&&state.cost?.method==='flat_rate_estimate'?'≈ ':''}${brief(cost,pl&&currency==='PLN'?'zł':currency)}`;
+        let tone=ready&&(number(energy)!==null||number(cost)!==null)?'ok':'idle';
         primary.title=`${periodText}: ${format(energy,'kWh')} · ${format(cost,currency)}`;status.hidden=true;
+        // When the own reading has no total, show today's HA Tools Email energy, as the button does.
+        const index=smartEnergyEntitiesV44(this._hass),line=number(energy)===null&&index?.any?smartEntitySummaryV44(this._hass,index):null;
+        this._tileEntityKeyV44=line?this._entityStateKeyV44(index):undefined;
+        if(line&&line.state!=='idle'&&line.kwhText){lead=line.kwhText;rest=line.costText;tone=line.state;primary.title=`${this._t('Today')}: ${[line.value,line.secondary].filter(Boolean).join(' · ')} · HA Tools Email`;}
+        // A narrow tile keeps only the kWh part; the cost sits in its own span so the text stays whole.
+        primary.replaceChildren(lead);if(rest){const tail=document.createElement('span');tail.dataset.smartRest='';tail.textContent=` · ${rest}`;primary.append(tail);}
+        section.dataset.smartState=tone;
       }
       else{
+        // 4.4.0: without its own total the compact headline shows today's HA Tools Email values, labelled as today.
+        const index=this._config.variant==='compact'?smartEnergyEntitiesV44(this._hass):null,line=number(energy)===null&&index?.any?smartEntitySummaryV44(this._hass,index):null;
+        this._tileEntityKeyV44=line?this._entityStateKeyV44(index):undefined;
+        if(line&&line.state!=='idle'&&(line.kwhText||line.costText)){
+          status.textContent=this._t('Today');primary.textContent=line.kwhText||'—';
+          costLine.textContent=`${t("Today's cost",'Koszt dzisiaj')}: ${line.costText||'—'}`;
+          primary.title=`${this._t('Today')}: ${[line.value,line.secondary].filter(Boolean).join(' · ')} · HA Tools Email`;
+        }
         section.append(costLine);const delta=document.createElement('p');delta.dataset.smartComparison='';
         delta.textContent=comparison?`${({previous:t('vs previous','vs poprzedni okres'),same_weekday:t('vs same weekday','vs ten sam dzień tyg.'),mean7:t('vs 7-period mean','vs średnia z 7'),year_ago:t('vs year ago','vs ubiegły rok')})[comparison.kind||'previous']}: ${this._formatReportChange(number(comparison.delta))} kWh${number(comparison.percent)===null?'':` (${this._formatReportChange(number(comparison.percent))}%)`}${comparison.scope==='common_measurements'?t(' · common measurements',' · wspólne pomiary'):''}`:t('Previous period: no comparable data','Poprzedni okres: brak porównywalnych danych');section.append(delta);
         const moneyDelta=document.createElement('p');moneyDelta.dataset.smartCostComparison='';
@@ -5906,6 +6693,9 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
         for(const row of changes.sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta)||a.name.localeCompare(b.name)).slice(0,3)){const li=document.createElement('li');li.dataset.smartChange='';const name=document.createElement('span');name.textContent=row.name;name.title=row.name;const value=document.createElement('span');value.textContent=`${this._formatReportChange(row.delta)} kWh`;li.append(name,value);list.append(li);}section.append(list);
       }
       const open=document.createElement('button');open.type='button';open.className='action';open.dataset.smartOpen='';open.textContent=t('Open report','Otwórz raport');open.addEventListener('click',()=>this._openReportV53(open));if(this._config.variant==='tile'){open.setAttribute('aria-label',open.textContent);open.setAttribute('aria-description',primary.title);open.title=primary.title;open.textContent='';}section.append(open);
+      // 4.4.0 options on the tile and compact surfaces; defaults add no attributes.
+      const layout=this._layoutV44||{},hide=[layout.show_icon===false&&'icon',layout.show_name===false&&'name',layout.show_state===false&&'state'].filter(Boolean).join(' ');
+      if(hide)section.dataset.smartHide=hide;if(layout.accent==='theme')section.dataset.smartAccent='theme';
       container.replaceChildren(section);if(focused)open.focus({preventScroll:true});this._syncVariantChrome();
     }
 
@@ -6417,6 +7207,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       const changed = language !== this._language;
       this._language = language; this._hass = hass;
       if (changed) this._render(true);
+      else { const form = this.shadowRoot.querySelector('ha-form[data-smart-layout-form]'); if (form) form.hass = hass; }
     }
     _render(preserveDraft = false) {
       const active = this.shadowRoot.activeElement;
@@ -6429,10 +7220,13 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       const mode = document.createElement('select'); mode.id = 'cf_source_mode'; mode.style.cssText = 'font:inherit;padding:9px;background:var(--card-background-color,#fff);color:inherit;border:1px solid var(--divider-color,#d9e0ea);border-radius:8px';
       for (const [value, text] of [['dashboard', 'Energy Dashboard'], ['explicit', 'Explicit statistics']]) { const option = document.createElement('option'); option.value = value; option.textContent = translate(this._hass, text); mode.appendChild(option); }
       mode.value = this._config.energy_source_mode === 'explicit' ? 'explicit' : 'dashboard'; modeLabel.appendChild(mode); this.shadowRoot.appendChild(modeLabel);
-      for(const [id,key,label,choices] of [['cf_tap_target','tap_target','Open report in',[['full','This card'],['panel','Full report window']]],['cf_variant','variant','View',[['full','Full'],['compact','Compact'],['tile','Tile']]],['cf_default_tab','default_tab','Initial report',[['energy','Energy'],['automations','Automations'],['system','System']]]]){
+      const pl=String(this._language||'').startsWith('pl');
+      for(const [id,key,label,choices] of [['cf_tap_target','tap_target','Open report in',[['full','This card'],['panel','Full report window'],['more-info',pl?'Szczegóły encji':'Entity details'],['navigate',pl?'Otwórz widok':'Open view']]],['cf_variant','variant','View',[['',pl?'Bez zmian (dotychczasowy układ)':'Unchanged (earlier layout)'],['full','Full'],['compact','Compact'],['tile','Tile'],['button',pl?'Przycisk':'Button']]],['cf_default_tab','default_tab','Initial report',[['energy','Energy'],['automations','Automations'],['system','System']]]]){
         const wrap=document.createElement('label');wrap.textContent=translate(this._hass,label);const select=document.createElement('select');select.id=id;
         for(const [value,text] of choices){const option=document.createElement('option');option.value=value;option.textContent=translate(this._hass,text);select.append(option);}
-        select.value=this._config[key]||(key==='variant'?(this._config.compact===true?'compact':'full'):key==='tap_target'?'full':'energy');select.addEventListener('change',()=>{this._config={...this._config,[key]:select.value};this._dispatch();});wrap.append(select);this.shadowRoot.append(wrap);
+        // An empty size removes `variant`, so legacy compact:true comes back unchanged.
+        select.value=typeof this._config[key]==='string'&&choices.some(([value])=>value===this._config[key])?this._config[key]:key==='variant'?'':key==='tap_target'?'full':'energy';
+        select.addEventListener('change',()=>{const next={...this._config};if(key==='variant'&&select.value==='')delete next.variant;else next[key]=select.value;this._config=next;this._dispatch();});wrap.append(select);this.shadowRoot.append(wrap);
       }
       const sources = document.createElement('section'); sources.style.cssText = 'display:grid;gap:12px'; sources.hidden = mode.value !== 'explicit';
       for (const [key, title] of [['energy_total_statistics', 'Total statistic IDs'], ['energy_device_statistics', 'Device statistic IDs'], ['energy_cost_statistics', 'Cost statistic IDs']]) {
@@ -6455,6 +7249,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       this.shadowRoot.append(costLabel,rateLabel);
       const helpLabel=document.createElement('label');helpLabel.style.cssText='display:flex;align-items:center;gap:8px;min-height:44px';const help=document.createElement('input');help.type='checkbox';help.id='cf_show_help';help.style.cssText='width:22px;height:22px;min-height:22px';help.checked=this._config.show_help!==false;help.addEventListener('change',()=>{this._config={...this._config,show_help:help.checked};this._dispatch();});helpLabel.append(help,document.createTextNode(translate(this._hass,'Show help')));this.shadowRoot.append(helpLabel);
       mode.addEventListener('change', () => { this._config = { ...this._config, energy_source_mode: mode.value }; sources.hidden = mode.value !== 'explicit'; this._dispatch(); });
+      this._syncLayoutFormV44();
       if (focus) {
         const target = this.shadowRoot.getElementById(focus.id);
         if (target && !target.closest('[hidden]')) {
@@ -6464,12 +7259,59 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
         }
       }
     }
-    _dispatch() { this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: { ...this._config } }, bubbles: true, composed: true })); }
+    _dispatch() { this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: { ...this._config } }, bubbles: true, composed: true })); this._syncLayoutFormV44(); }
+
+    // 4.4.0: the fields the native editor lacked, on Home Assistant's ha-form:
+    // report sections, appearance of the small sizes, hold and double tap for the
+    // button, and the entity or path for the tap action. mergeEditorValue keeps YAML minimal.
+    _layoutSchemaV44(language) {
+      const config = this._config, size = ['button','tile','compact','full'].includes(config.variant) ? config.variant : config.compact === true ? 'compact' : 'full';
+      const out = [{name:'reports_group', type:'expandable', flatten:true, schema:['show_energy','show_automations','show_system','compare_previous_period','show_support'].map(name => ({name, selector:{boolean:{}}}))}];
+      for (const item of CARD_LAYOUT.editorSchema(SMART_LAYOUT_SPEC, {language, config})) {
+        if (item.name === 'appearance_group' && size !== 'full') out.push(item);
+        else if (item.name === 'interactions_group') {
+          const fields = item.schema.filter(field => ['tap_entity','navigation_path'].includes(field.name) || size === 'button' && ['hold_action','double_tap_action'].includes(field.name));
+          if (fields.length) out.push({...item, schema:fields});
+        }
+      }
+      return out;
+    }
+
+    _syncLayoutFormV44() {
+      const root = this.shadowRoot;
+      if (!root.firstChild) return;
+      const language = String(this._language || '').startsWith('pl') ? 'pl' : 'en', pl = language === 'pl';
+      let form = root.querySelector('ha-form[data-smart-layout-form]'), error = root.querySelector('[data-smart-layout-error]');
+      if (!form) {
+        form = document.createElement('ha-form'); form.dataset.smartLayoutForm = '';
+        error = document.createElement('p'); error.dataset.smartLayoutError = ''; error.setAttribute('role', 'alert'); error.style.cssText = 'margin:0;color:var(--error-color,#b3261e)';
+        form.addEventListener('value-changed', event => {
+          event.stopPropagation();
+          const candidate = CARD_LAYOUT.mergeEditorValue(this._config, event.detail?.value || {}, SMART_LAYOUT_SPEC);
+          for (const key of ['show_energy','show_automations','show_system']) if (candidate[key] === true) delete candidate[key];
+          if (candidate.compare_previous_period === false) delete candidate.compare_previous_period;
+          try { CARD_LAYOUT.normalizeCardLayoutConfig(candidate, SMART_LAYOUT_SPEC); }
+          catch (problem) { error.textContent = problem.message; this._syncLayoutFormV44(); return; }
+          error.textContent = '';
+          this._config = candidate; this._dispatch();
+        });
+        root.append(form, error);
+      }
+      let normalized = {};
+      try { normalized = CARD_LAYOUT.normalizeCardLayoutConfig(this._config, SMART_LAYOUT_SPEC); } catch (_) { /* Invalid YAML keeps its own message. */ }
+      const data = {...this._config};
+      for (const key of ['show_energy','show_automations','show_system','show_support']) data[key] = this._config[key] !== false;
+      data.compare_previous_period = this._config.compare_previous_period === true;
+      for (const key of ['show_icon','show_name','show_state','appearance','accent','hold_action','double_tap_action']) if (data[key] === undefined && normalized[key] !== undefined && typeof normalized[key] !== 'object') data[key] = normalized[key];
+      const labels = {...CARD_LAYOUT.editorLabels(language), reports_group:pl ? 'Sekcje raportu' : 'Report sections', show_energy:pl ? 'Pokaż energię' : 'Show energy',
+        show_automations:pl ? 'Pokaż automatyzacje' : 'Show automations', show_system:pl ? 'Pokaż system' : 'Show system',
+        compare_previous_period:pl ? 'Porównaj z poprzednim okresem' : 'Compare with the previous period'};
+      form.hass = this._hass; form.data = data; form.schema = this._layoutSchemaV44(language); form.computeLabel = item => labels[item.name] ?? item.name;
+    }
   }
 
-  customElements.define('ha-smart-reports', HASmartReports);
-  customElements.define('ha-smart-reports-editor', HASmartReportsEditor);
-  window.customCards = window.customCards || [];
-  if (!window.customCards.some((card) => card && card.type === 'ha-smart-reports')) window.customCards.push({ type: 'ha-smart-reports', name: 'Smart Reports', description: 'Recorder-backed energy, automation, and system reports', preview: true, documentationURL: 'https://github.com/MacSiem/ha-smart-reports' });
+  // A resource loaded twice (HACS and manual, or a bundle) must not throw.
+  CARD_LAYOUT.registerCardOnce(window, 'ha-smart-reports', HASmartReports, { type: 'ha-smart-reports', name: 'Smart Reports', description: 'Recorder-backed energy, automation, and system reports', preview: true, documentationURL: 'https://github.com/MacSiem/ha-smart-reports' });
+  CARD_LAYOUT.registerCardOnce(window, 'ha-smart-reports-editor', HASmartReportsEditor);
   console.info(`%c HA-SMART-REPORTS %c v${VERSION} `, 'color: white; background: #2563eb; font-weight: 700;', 'color: #2563eb; background: #dbeafe;');
 })();

@@ -22,13 +22,15 @@ Part of the [HA Tools](https://github.com/MacSiem) ecosystem.
 | Card | Version | Requires | Primary home |
 |---|---|---|---|
 | `ha-log-email` — Log Email | 4.10.0 | [HA Tools Email](https://github.com/MacSiem/ha-tools-email-integration) to send mail: 2.2.0+ for server schedules, 2.3.0+ for preview and manual sends | this repository |
-| `ha-smart-reports` — Smart Reports | 4.3.2 | Nothing extra for Recorder reports (no SMTP); optional Calendar and shared tariffs need HA Tools Email 2.4.2+ | [Smart Reports](https://github.com/MacSiem/ha-smart-reports) |
+| `ha-smart-reports` — Smart Reports | 4.4.0 | Nothing extra for Recorder reports (no SMTP); optional Calendar and shared tariffs need HA Tools Email 2.4.2+ | [Smart Reports](https://github.com/MacSiem/ha-smart-reports) |
 | `ha-energy-email` — compatibility wrapper | 4.9.7 (unchanged) | [Energy Optimizer](https://github.com/MacSiem/ha-energy-optimizer), which provides the actual card | [Energy Optimizer](https://github.com/MacSiem/ha-energy-optimizer) |
 
 The whole bundle needs Home Assistant 2024.5.0 or newer (see [Compatibility](#compatibility)).
 
-The Smart Reports card in this bundle is a byte-identical copy of the standalone
-Smart Reports 4.3.2 release. The [standalone repository](https://github.com/MacSiem/ha-smart-reports)
+The Smart Reports card in this bundle is the standalone Smart Reports 4.4.0
+release: the vendored `ha-smart-reports.js` is byte-identical to it, and the bundle
+holds that file without its inline copy of the shared card layout module, which the
+bundle carries once for all cards. The [standalone repository](https://github.com/MacSiem/ha-smart-reports)
 is the primary home of that card: its README documents layouts, options, the
 optional HA Energy calendar and the export schema. A [Polish quick-start guide](docs/SMART-REPORTS.pl.md)
 is included here. If both resources are registered, the first one loaded defines
@@ -387,7 +389,9 @@ remote font, CDN or panel/discovery runtime dependency.
 ## Smart Reports source and bundle parity
 
 `ha-smart-reports.js` is a vendored, byte-identical copy of the standalone
-Smart Reports runtime (currently 4.3.2). `generated-sources.json` pins owner, path, version and
+Smart Reports runtime (currently 4.4.0). In the bundle, its inline card layout
+block is removed only after the whole file matches its pinned digest and the block
+matches the pinned shared module byte for byte; the bundle keeps one copy. `generated-sources.json` pins owner, path, version and
 SHA-256 provenance for all three inputs, and `scripts/build-bundle.mjs --check`
 validates the complete manifest before deterministically verifying that each
 developer source appears exactly once in

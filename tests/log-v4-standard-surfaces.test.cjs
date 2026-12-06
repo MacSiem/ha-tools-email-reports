@@ -186,7 +186,7 @@ test('W8 disclosure state survives repaint and clears when the user context chan
 test('Bundle source pins match the updated Smart Calendar and Energy compatibility wrapper', () => {
   const { createHash } = require('node:crypto');
   for (const [file, hash] of [
-    ['ha-smart-reports.js', '8e4de17d3e1211e2cef7c9c5b0e9a46d8299d031cafb97bfb6ec5eb805c2d575'],
+    ['ha-smart-reports.js', '48c2d29886e69ed9cb5d645d5ed537cc32fed5b861dde221add49cb1a8544e56'],
     ['ha-energy-email.js', 'b25e0909df650a0e6da7b88072767027234e1c31696c609b0352a020a7188aa7']
   ]) assert.equal(createHash('sha256').update(readFileSync(join(__dirname, '..', file))).digest('hex'), hash);
 });

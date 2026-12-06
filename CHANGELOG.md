@@ -1,5 +1,9 @@
 # Changelog — HA Tools — Email & Reports
 
+## 4.10.1 (Unreleased)
+
+- Log Email says which errors and warnings it counts: the small sizes mark the HA Tools Email counters as the last 24 h, and the full card header shows those 24-hour counts above the current Home Assistant log numbers.
+
 ## 4.10.0 (2026-12-06)
 
 - Log Email has card sizes: `variant: button`, `tile`, `compact` or `full`, with `appearance`, `accent`, `name`, `icon` and tap, hold and double-tap actions from the shared HA Tools card layout. Tapping a small card opens the full card in a dialog (Esc and browser back close it; full screen on phones). Configurations without `variant` render exactly as in 4.9.7.

@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT
- * HA Tools Email Reports bundle v4.10.0
+ * HA Tools Email Reports bundle v4.10.1
  * ha-energy-email.js — MacSiem/ha-tools-email-reports/ha-energy-email.js v4.9.7 sha256:b25e0909df650a0e6da7b88072767027234e1c31696c609b0352a020a7188aa7
- * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.10.0 sha256:0aca0fa30788cb5969ad2a4820b36f794971fbdf018cfa5a33f5c3af55ed9a43
+ * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.10.1 sha256:4a15abcb4277523f8e10aeb99e0359801397001ced0fb859ed8f522a366da06a
  * ha-smart-reports.js — MacSiem/ha-smart-reports/ha-smart-reports.js v4.4.0 sha256:48c2d29886e69ed9cb5d645d5ed537cc32fed5b861dde221add49cb1a8544e56
  */
 (function() {
@@ -697,7 +697,7 @@ if (!window.customCards.some(c => c && c.type === TAG)) {
 }
 
 })();
-/* HA Tools split — ha-log-email v4.10.0 — single-tool standalone repo */
+/* HA Tools split — ha-log-email v4.10.1 — single-tool standalone repo */
 (function() {
 'use strict';
 
@@ -1504,8 +1504,19 @@ function logEntityValues(hass) {
     smtp, lastSent: logIsoTime(states[index.lastSent]?.state), nextReport: next[0] || null };
 }
 
+const LOG_ERROR_FORMS = { pl: { one: 'błąd', few: 'błędy', many: 'błędów', other: 'błędu' }, en: { one: 'error', other: 'errors' } };
+const LOG_WARNING_FORMS = { pl: { one: 'ostrzeżenie', few: 'ostrzeżenia', many: 'ostrzeżeń', other: 'ostrzeżenia' }, en: { one: 'warning', other: 'warnings' } };
+// Where the small and full cards take their counts from, in words. The entities
+// count every ERROR / WARNING occurrence of the last 24 hours (kept across
+// restarts); system_log/list is HA's current, deduplicated log, cleared on restart.
+const LOG_WINDOW_TEXT = {
+  pl: { short: '24 h', spoken: 'w ostatnich 24 h', header: 'z ostatnich 24 h', current: 'bieżący log HA', currentSpoken: 'w bieżącym logu HA', and: 'i', noData: 'Brak danych z ostatnich 24 h' },
+  en: { short: '24 h', spoken: 'in the last 24 h', header: 'in the last 24 h', current: 'current HA log', currentSpoken: 'in the current HA log', and: 'and', noData: 'No data for the last 24 h' },
+};
+
 // One summary for the button, tile and compact sizes. `snapshot` comes from the
 // card (administrator fallback without counter entities); otherwise entities only.
+// `spoken` and `tooltip` name the counting window for the [data-hat-open] element.
 function logSummary(hass, config = {}, snapshot = null) {
   const pl = logLanguage(hass) === 'pl';
   const name = pl ? 'Logi' : 'Logs';
@@ -1519,24 +1530,40 @@ function logSummary(hass, config = {}, snapshot = null) {
   if (data.offline) return { icon: 'mdi:text-box-remove-outline', name, value: pl ? 'Brak połączenia' : 'Disconnected', secondary: '', state: 'idle', actions: [] };
   if (data.unavailable) return { icon: 'mdi:text-box-remove-outline', name, value: pl ? 'Niedostępne' : 'Unavailable', secondary: '', state: entities.problem ? 'error' : 'idle', actions };
   const format = createFormatUi.forHass(hass);
+  const lang = pl ? 'pl' : 'en', words = LOG_WINDOW_TEXT[lang];
   const errors = Number.isSafeInteger(data.errors) ? data.errors : null;
   const warnings = Number.isSafeInteger(data.warnings) ? data.warnings : null;
   const problem = data.problem === true || entities.problem;
-  const value = errors === null ? (pl ? 'Brak danych' : 'No data')
-    : format.count(errors, pl ? { one: 'błąd', few: 'błędy', many: 'błędów', other: 'błędu' } : { one: 'error', other: 'errors' });
+  const errorText = errors === null ? null : format.count(errors, LOG_ERROR_FORMS[lang]);
+  const warningText = warnings === null ? null : format.count(warnings, LOG_WARNING_FORMS[lang]);
+  const value = errorText ?? (pl ? 'Brak danych' : 'No data');
   const when = stamp => {
     const text = format.clock(stamp);
     if (!text) return '';
     return Date.parse(stamp) - Date.now() > 20 * 3600000 || Date.now() - Date.parse(stamp) > 20 * 3600000 ? `${format.date(stamp, true)} ${text}` : text;
   };
+  // Counts from entities cover the last 24 h; the administrator fallback reads the current HA log.
+  const counted = errors !== null || warnings !== null;
+  const scope = !counted ? '' : data.source === 'entities' ? words.short : data.source === 'system_log' ? words.current : '';
+  const scopeSpoken = !counted ? '' : data.source === 'entities' ? words.spoken : data.source === 'system_log' ? words.currentSpoken : '';
   const parts = [];
-  if (warnings !== null) parts.push(format.count(warnings, pl ? { one: 'ostrzeżenie', few: 'ostrzeżenia', many: 'ostrzeżeń', other: 'ostrzeżenia' } : { one: 'warning', other: 'warnings' }));
+  if (warningText) parts.push(warningText);
+  if (scope) parts.push(scope);
+  // The button line holds value and secondary text on one row, so it says "report" for the next
+  // report and fits a full-width pill on a 390 px phone; tooltip and spoken label keep the full words.
+  let report = '', shown = '';
   const nextReport = data.nextReport || entities.nextReport, lastSent = data.lastSent || entities.lastSent;
-  if (nextReport && when(nextReport)) parts.push(`${pl ? 'następny raport' : 'next report'} ${when(nextReport)}`);
-  else if (lastSent && when(lastSent)) parts.push(`${pl ? 'wysłano' : 'sent'} ${when(lastSent)}`);
+  if (nextReport && when(nextReport)) {
+    report = `${pl ? 'następny raport' : 'next report'} ${when(nextReport)}`;
+    shown = config?.variant === 'button' ? `${pl ? 'raport' : 'report'} ${when(nextReport)}` : report;
+  } else if (lastSent && when(lastSent)) shown = report = `${pl ? 'wysłano' : 'sent'} ${when(lastSent)}`;
+  if (shown) parts.push(shown);
+  const counts = [errorText, warningText].filter(Boolean).join(` ${words.and} `);
+  const tooltip = [counts ? [counts, scopeSpoken].filter(Boolean).join(' ') : value, report].filter(Boolean).join(' · ');
+  const spoken = [name, tooltip].filter(Boolean).join(', ');
   const state = (errors !== null && errors > 0) || problem ? 'error' : warnings !== null && warnings > 0 ? 'warn' : errors === 0 ? 'ok' : 'idle';
   const icon = state === 'error' ? 'mdi:alert-circle-outline' : state === 'warn' ? 'mdi:alert-outline' : state === 'ok' ? 'mdi:text-box-check-outline' : 'mdi:text-box-search-outline';
-  return { icon, name, value, secondary: parts.join(' · '), state, actions };
+  return { icon, name, value, secondary: parts.join(' · '), state, actions, spoken, tooltip };
 }
 
 // S1: one persistent notification per new-error event. The id comes from the
@@ -1716,7 +1743,7 @@ const LOG_EMAIL_SUPPORT_KEY = 'ha-log-email-support-dismissed';
 const logEmailSupportDismissed = () => { try { return localStorage.getItem(LOG_EMAIL_SUPPORT_KEY) === '1'; } catch (_) { return false; } };
 
 /**
- * HA Log Email Card v4.10.0
+ * HA Log Email Card v4.10.1
  * Send periodic email summaries of HA errors and warnings.
  * Part of HA Tools Panel - Smart Reports
  * Author: Jeff (AI) for MacSiem
@@ -2375,6 +2402,7 @@ class HALogEmail extends HTMLElement {
     } else if (identityChanged || !hass || languageChanged || formatChanged) this._render();
     else if (previousAdmin !== hass?.user?.is_admin) this._render();
     else if (this._activeTab === 'schedule') this._syncScheduleLive();
+    if (hass) this._syncLogWindow();
     this._ensureInitialLogData();
   }
 
@@ -2520,6 +2548,34 @@ class HALogEmail extends HTMLElement {
   _visibleTabs() { return this._layout?.tabs || LOG_TABS; }
   _isSmall() { return LOG_SMALL_VARIANTS.includes(this._layout?.variant); }
 
+  // Full-card header line from HA Tools Email entities: errors and warnings of the last
+  // 24 h. Null without the entities (or without a header), which keeps the 4.10.0 header.
+  _logWindowState() {
+    const hass = this._hass;
+    if (!hass || hass.connected === false || hass.connection?.connected === false || hass.user?.is_admin !== true || this._layout?.show_header === false) return null;
+    const values = logEntityValues(hass);
+    if (!values.counts) return null;
+    const lang = this._lang === 'pl' ? 'pl' : 'en', words = LOG_WINDOW_TEXT[lang], format = createFormatUi.forHass(hass);
+    const parts = [];
+    if (values.errors !== null) parts.push(format.count(values.errors, LOG_ERROR_FORMS[lang]));
+    if (values.warnings !== null) parts.push(format.count(values.warnings, LOG_WARNING_FORMS[lang]));
+    const text = parts.length ? `${parts.join(' · ')} ${words.header}` : words.noData;
+    return { key: text, html: _esc(text) };
+  }
+
+  _currentLogLabel(status) { return `${this._lang === 'pl' ? 'Bieżący log HA' : 'Current HA log'}: ${status}`; }
+
+  // Ordinary hass pushes update the 24 h line in place; the full card is rebuilt only
+  // when the entities appear or disappear.
+  _syncLogWindow() {
+    if (this._renderedMode !== 'full' || this._isSmall() || this._logWindowKey === undefined) return;
+    const next = this._logWindowState(), key = next ? next.key : null;
+    if (key === this._logWindowKey) return;
+    const element = this.shadowRoot.querySelector('[data-log-window]');
+    if (next && this._logWindowKey !== null && element) { element.innerHTML = next.html; this._logWindowKey = key; }
+    else this._render();
+  }
+
   // Administrator fallback while HA Tools Email has no log counter entities:
   // today's system_log/list read by this card. Counters from entities win.
   _smallSnapshot() {
@@ -2567,12 +2623,20 @@ class HALogEmail extends HTMLElement {
       this._renderedMode = 'small'; this._lastSmallHtml = null;
     }
     const host = root.querySelector('[data-log-small]');
-    const html = LOG_LAYOUT_API.renderSummary(this._layout, logSummary(this._hass, this._config, this._smallSnapshot()), _esc);
+    const summary = logSummary(this._hass, this._config, this._smallSnapshot());
+    const html = LOG_LAYOUT_API.renderSummary(this._layout, summary, _esc);
     if (html !== this._lastSmallHtml) {
       const active = root.activeElement, focusAction = active?.dataset?.hatAction, focusOpen = active?.hasAttribute?.('data-hat-open');
       this._unbindSmall?.();
       this._lastSmallHtml = html; host.innerHTML = html;
       const open = host.querySelector('[data-hat-open]');
+      // The spoken label and the tooltip name the counting window (last 24 h or the current HA log),
+      // also where the secondary line is hidden (narrow button and tile).
+      if (open && summary.tooltip) {
+        const shown = typeof this._layout?.name === 'string' && this._layout.name ? this._layout.name : summary.name;
+        open.setAttribute('aria-label', [shown, summary.tooltip].filter(Boolean).join(', '));
+        open.setAttribute('title', summary.tooltip);
+      }
       const gesture = which => LOG_LAYOUT_API.tapAction(this._layout, which).kind !== 'none' ? () => this._smallGesture(which) : undefined;
       this._unbindSmall = open ? LOG_LAYOUT_API.bindCardActions(open, { tap: () => this._smallGesture('tap'), hold: gesture('hold'), doubleTap: gesture('double_tap') }) : null;
       host.querySelectorAll('[data-hat-action]').forEach(button => button.addEventListener('click', event => {
@@ -3534,6 +3598,7 @@ class HALogEmail extends HTMLElement {
     if (this._isSmall()) { this._renderSmall(); return; }
     if (this._renderedMode === 'small') { this._unbindSmall?.(); this._unbindSmall = null; this._lastSmallHtml = null; this._sendConfirm = null; }
     this._renderedMode = 'full';
+    this._logWindowKey = null;
     this._cancelFilterFocus();
     const pending = this._actionFocus;
     if (pending) {
@@ -3583,6 +3648,11 @@ class HALogEmail extends HTMLElement {
     else if (retained) statusLabel = this._lang === 'pl' ? 'Brak zachowanych problemów' : 'No retained problems';
     else statusLabel = totalErrors > 0 ? this._countLabel(totalErrors, 'error') : totalWarnings > 0 ? this._countLabel(totalWarnings, 'warning') :
       (this._lang === 'pl' ? 'Brak zachowanych problemów' : 'No retained problems');
+    // With HA Tools Email 2.5.0+ entities the header also shows the 24 h counts, and the
+    // badge says it counts the current (deduplicated, cleared on restart) HA log.
+    const logWindow = this._logWindowState();
+    this._logWindowKey = logWindow ? logWindow.key : null;
+    const badgeLabel = logWindow && logView ? this._currentLogLabel(statusLabel) : statusLabel;
 
     const tabs = [
       { id: 'overview', label: this._t.overview, icon: '\uD83D\uDCCA' },
@@ -4012,7 +4082,12 @@ ${_LOG_RECORD_CSS}
 </style>
 
       <ha-card class="card">
-        ${this._layout?.show_header === false ? '' : `<div class="header">
+        ${this._layout?.show_header === false ? '' : logWindow ? `<div class="header" style="flex-wrap:wrap;row-gap:6px">
+          <span class="header-icon">\uD83D\uDEA8</span>
+          <span class="header-title">${_esc(this._config.title || 'Log Email Summary')}</span>
+          <p class="header-window" data-log-window style="flex:1 0 100%;margin:0;font-size:13px;line-height:1.4;font-weight:600;color:var(--bento-text);overflow-wrap:anywhere">${logWindow.html}</p>
+          <span class="header-badge"${logView ? ' data-log-current' : ''} style="margin-left:0;background:var(--bento-bg-2);color:var(--bento-text)">${badgeLabel}</span>
+        </div>` : `<div class="header">
           <span class="header-icon">\uD83D\uDEA8</span>
           <span class="header-title">${_esc(this._config.title || 'Log Email Summary')}</span>
           <span class="header-badge" style="background:var(--bento-bg-2);color:var(--bento-text)">${statusLabel}</span>
@@ -4208,7 +4283,7 @@ ${_LOG_RECORD_CSS}
       model.partial ? (this._lang === 'pl' ? 'Częściowe dane' : 'Partial data') :
       (this._lang === 'pl' ? 'Brak zachowanych problemów' : 'No retained problems');
     const badge = root.querySelector('.header-badge');
-    if (badge) badge.textContent = status;
+    if (badge) badge.textContent = badge.hasAttribute('data-log-current') ? this._currentLogLabel(status) : status;
   }
 
   _renderRetainedLogs() {
@@ -4342,7 +4417,7 @@ ${_LOG_RECORD_CSS}
 LOG_LAYOUT_API.registerCardOnce(window, 'ha-log-email', HALogEmail, { type: 'ha-log-email', name: 'Log Email Summary', description: 'Email digest of HA errors and warnings', preview: false });
 
 window.customElements.whenDefined('ha-log-email').then(() => {
-  console.log('[ha-log-email] v4.10.0 registered');
+  console.log('[ha-log-email] v4.10.1 registered');
 });
 
 // Visual editor: Home Assistant's own form with the shared layout schema
@@ -11159,6 +11234,6 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
 })();
 })();
 
-console.info('%c HA Tools — Email & Reports %c v4.10.0 — Log Email + Smart Reports (+ Energy Email compatibility)',
+console.info('%c HA Tools — Email & Reports %c v4.10.1 — Log Email + Smart Reports (+ Energy Email compatibility)',
   'background:#3b82f6;color:#fff;font-weight:bold;padding:2px 6px;border-radius:4px 0 0 4px;',
   'background:#e0f2fe;color:#1e40af;font-weight:bold;padding:2px 6px;border-radius:0 4px 4px 0;');

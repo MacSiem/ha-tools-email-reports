@@ -21,7 +21,7 @@ Part of the [HA Tools](https://github.com/MacSiem) ecosystem.
 
 | Card | Version | Requires | Primary home |
 |---|---|---|---|
-| `ha-log-email` — Log Email | 4.10.0 | [HA Tools Email](https://github.com/MacSiem/ha-tools-email-integration) to send mail: 2.2.0+ for server schedules, 2.3.0+ for preview and manual sends | this repository |
+| `ha-log-email` — Log Email | 4.10.1 | [HA Tools Email](https://github.com/MacSiem/ha-tools-email-integration) to send mail: 2.2.0+ for server schedules, 2.3.0+ for preview and manual sends | this repository |
 | `ha-smart-reports` — Smart Reports | 4.4.0 | Nothing extra for Recorder reports (no SMTP); optional Calendar and shared tariffs need HA Tools Email 2.4.2+ | [Smart Reports](https://github.com/MacSiem/ha-smart-reports) |
 | `ha-energy-email` — compatibility wrapper | 4.9.7 (unchanged) | [Energy Optimizer](https://github.com/MacSiem/ha-energy-optimizer), which provides the actual card | [Energy Optimizer](https://github.com/MacSiem/ha-energy-optimizer) |
 
@@ -264,8 +264,14 @@ report delivery problem and amber for warnings. With HA Tools Email 2.5.0 or
 later the numbers come from its entities (`log_errors_24h`,
 `log_warnings_24h`, `reports_problem`, `smtp_configured`, `last_sent`), so
 household members see them too and the card sends no administrator request.
-With an older integration an administrator's card reads the system log itself,
-and a household member sees **No access · administrator only**.
+These counters count every error and warning in the last 24 hours and survive
+restarts, so the small sizes say **24 h** next to the warnings (and *in the
+last 24 h* in the spoken label and tooltip). The full card then shows the same
+24-hour counts in its header, above the numbers from Home Assistant's current
+log, which lists each distinct message once and is cleared on every restart.
+With an older integration an administrator's card reads the system log itself
+and says **current HA log**, and a household member sees
+**No access · administrator only**.
 
 **Send now** is shown to administrators only, when HA Tools Email provides the
 `ha_tools_email.send_now` service (2.5.0+). It asks for confirmation, lets you

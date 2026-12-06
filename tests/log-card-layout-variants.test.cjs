@@ -122,6 +122,143 @@ test('legacy full card renders byte for byte like 4.9.7 without variant', async 
   assert.equal(await html(read('ha-log-email.js')), fs.readFileSync(LEGACY_GOLDEN, 'utf8'));
 });
 
+// Golden render of 4.10.0 (da7ac7a) in Polish without HA Tools Email entities.
+// 4.10.1 adds the 24 h header line only when the entities exist; without them the
+// full card stays byte for byte. Regenerate with WRITE_410_GOLDEN=1 in a full clone.
+const GOLDEN_4100 = path.join(ROOT, 'tests/fixtures/log-email-4.10.0-full-pl.html');
+async function fullHtml(t, code, hassOptions = {}) {
+  const window = page(t, null, code);
+  const { hass } = makeHass({ language: 'pl', logs: [], ...hassOptions });
+  const card = mount(window, { type: 'custom:ha-log-email', email_recipient: 'ops@example.test' }, hass);
+  await settle();
+  return card.shadowRoot.innerHTML;
+}
+const headerParts = html => {
+  const start = html.indexOf('<div class="header"'), end = html.indexOf('<label class="native-tabs"');
+  assert.ok(start > 0 && end > start, 'header and tabs found');
+  return [html.slice(0, start), html.slice(start, end), html.slice(end)];
+};
+
+test('4.10.0 full card without entities stays byte for byte; with entities only the header changes', async t => {
+  if (process.env.WRITE_410_GOLDEN === '1') {
+    const previous = execFileSync('git', ['show', 'da7ac7a:ha-log-email.js'], { cwd: ROOT, encoding: 'utf8' });
+    fs.writeFileSync(GOLDEN_4100, await fullHtml(t, previous));
+  }
+  const golden = fs.readFileSync(GOLDEN_4100, 'utf8');
+  for (const source of SOURCES) {
+    const code = read(source);
+    assert.equal(await fullHtml(t, code), golden, `${source}: no entities`);
+    assert.doesNotMatch(golden, /data-log-window|Bieżący log HA/);
+    const withEntities = await fullHtml(t, code, contractEntities({ errors: '972', warnings: '259' }));
+    const [beforeNow, headerNow, afterNow] = headerParts(withEntities), [beforeOld, headerOld, afterOld] = headerParts(golden);
+    assert.equal(beforeNow, beforeOld, `${source}: styles and card start unchanged`);
+    assert.equal(afterNow, afterOld, `${source}: tabs and content unchanged`);
+    assert.notEqual(headerNow, headerOld);
+  }
+});
+
+test('full card header: 24 h counts from entities above the current HA log badge (EN and PL)', async t => {
+  for (const [language, line, badge] of [
+    ['en', '972 errors · 259 warnings in the last 24 h', 'Current HA log: No retained problems'],
+    ['pl', '972 błędy · 259 ostrzeżeń z ostatnich 24 h', 'Bieżący log HA: Brak zachowanych problemów'],
+  ]) {
+    const window = page(t);
+    const { entities, states } = contractEntities({ errors: '972', warnings: '259' });
+    const { hass, calls } = makeHass({ language, entities, states, logs: [] });
+    const card = mount(window, { type: 'custom:ha-log-email' }, hass);
+    await settle();
+    const header = card.shadowRoot.querySelector('.header');
+    const row = header.querySelector('[data-log-window]');
+    assert.equal(text(row), line);
+    assert.equal(text(header.querySelector('.header-badge[data-log-current]')), badge);
+    assert.ok(row.compareDocumentPosition(header.querySelector('.header-badge')) & window.Node.DOCUMENT_POSITION_FOLLOWING, '24 h line comes before the snapshot badge');
+    assert.deepEqual(calls.ws.filter(c => c.type === 'system_log/list').length, 1, 'the snapshot read is unchanged');
+  }
+});
+
+test('full card header follows entity updates in place and returns to the 4.10.0 header without them', async t => {
+  const window = page(t);
+  const first = contractEntities({ errors: '3', warnings: '1' });
+  const { hass } = makeHass({ ...first, logs: [] });
+  const card = mount(window, { type: 'custom:ha-log-email' }, hass);
+  await settle();
+  const tabs = card.shadowRoot.querySelector('.tabs');
+  assert.equal(text(card.shadowRoot.querySelector('[data-log-window]')), '3 errors · 1 warning in the last 24 h');
+  const states = { ...hass.states, 'sensor.ha_tools_email_errors_last_day': { entity_id: 'sensor.ha_tools_email_errors_last_day', state: '4', attributes: {} } };
+  card.hass = { ...hass, states };
+  assert.equal(text(card.shadowRoot.querySelector('[data-log-window]')), '4 errors · 1 warning in the last 24 h');
+  assert.equal(card.shadowRoot.querySelector('.tabs'), tabs, 'no full re-render for a new count');
+  card.hass = { ...hass, entities: {}, states: {} };
+  assert.equal(card.shadowRoot.querySelector('[data-log-window]'), null);
+  assert.equal(card.shadowRoot.querySelector('[data-log-current]'), null);
+  assert.equal(text(card.shadowRoot.querySelector('.header-badge')), 'No retained problems');
+});
+
+test('full card header: unknown counters, hidden header, schedule tab and household members', async t => {
+  const window = page(t);
+  const unknown = contractEntities({ errors: 'unknown', warnings: 'unavailable' });
+  const card = mount(window, { type: 'custom:ha-log-email' }, makeHass({ ...unknown, logs: [] }).hass);
+  await settle();
+  assert.equal(text(card.shadowRoot.querySelector('[data-log-window]')), 'No data for the last 24 h');
+  const values = contractEntities({ errors: '2', warnings: '0' });
+  const hidden = mount(window, { type: 'custom:ha-log-email', show_header: false }, makeHass({ ...values, logs: [] }).hass);
+  await settle();
+  assert.equal(hidden.shadowRoot.querySelector('.header, [data-log-window]'), null);
+  const schedule = mount(window, { type: 'custom:ha-log-email', default_tab: 'schedule' }, makeHass({ ...values, logs: [] }).hass);
+  await settle();
+  assert.equal(text(schedule.shadowRoot.querySelector('[data-log-window]')), '2 errors · 0 warnings in the last 24 h');
+  assert.equal(schedule.shadowRoot.querySelector('[data-log-current]'), null, 'the schedule badge is not a log count');
+  const member = mount(window, { type: 'custom:ha-log-email' }, makeHass({ ...values, admin: false }).hass);
+  await settle();
+  assert.equal(member.shadowRoot.querySelector('[data-log-window]'), null);
+});
+
+test('small sizes: 972 errors with the 24 h window in EN and PL; narrow widths keep only the value', async t => {
+  const window = page(t);
+  const next = new Date(Date.now() + 3600000).toISOString();
+  // The one-row button line says "report"; tile, compact, tooltip and spoken label say "next report".
+  for (const [language, value, secondary, brief, spoken] of [
+    ['en', '972 errors', /^259 warnings · 24 h · next report \d{2}:\d{2}$/, /^259 warnings · 24 h · report \d{2}:\d{2}$/, /^Logs, 972 errors and 259 warnings in the last 24 h · next report \d{2}:\d{2}$/],
+    ['pl', '972 błędy', /^259 ostrzeżeń · 24 h · następny raport \d{2}:\d{2}$/, /^259 ostrzeżeń · 24 h · raport \d{2}:\d{2}$/, /^Logi, 972 błędy i 259 ostrzeżeń w ostatnich 24 h · następny raport \d{2}:\d{2}$/],
+  ]) {
+    for (const variant of ['button', 'tile', 'compact']) {
+      const { entities, states } = contractEntities({ errors: '972', warnings: '259', nextLog: next });
+      const card = mount(window, { variant }, makeHass({ admin: false, language, entities, states }).hass);
+      await settle();
+      const root = small(card), open = root.querySelector('[data-hat-open]');
+      assert.equal(text(root.querySelector('.hat-l-value')), value);
+      const line = variant === 'compact' ? root.querySelector('.hat-l-summary') : root.querySelector('.hat-l-line .hat-l-secondary');
+      assert.match(text(line), variant === 'button' ? brief : secondary, `${language} ${variant}`);
+      assert.match(open.getAttribute('aria-label'), spoken);
+      assert.match(open.getAttribute('title'), /24 h/);
+    }
+  }
+  const css = window.customElements.get('ha-log-email') && read('ha-log-email.js');
+  assert.match(css, /@container \(max-width:140px\)\{\.hat-l-name,\.hat-l-line \.hat-l-secondary/, 'narrow cards hide everything but the value');
+});
+
+test('XSS: counter and name values never become markup in the summary, tooltip or header', async t => {
+  const window = page(t);
+  const evil = '<img src=x onerror=alert(1)>';
+  const { entities, states } = contractEntities({ errors: evil, warnings: '"><script>x</script>' });
+  for (const variant of ['button', 'tile', 'compact']) {
+    const card = mount(window, { variant, name: evil }, makeHass({ entities, states }).hass);
+    await settle();
+    assert.equal(card.shadowRoot.querySelector('img, script'), null, variant);
+    assert.equal(text(small(card).querySelector('.hat-l-value')), 'No data');
+    assert.ok(!small(card).querySelector('[data-hat-open]').getAttribute('aria-label')?.includes('24 h'), 'no window claimed without numbers');
+  }
+  const named = contractEntities({ errors: '5', warnings: '1' });
+  const tile = mount(window, { variant: 'tile', name: evil }, makeHass(named).hass);
+  await settle();
+  assert.equal(small(tile).querySelector('[data-hat-open]').getAttribute('aria-label'), `${evil}, 5 errors and 1 warning in the last 24 h`);
+  assert.equal(tile.shadowRoot.querySelector('img, script'), null);
+  const full = mount(window, { type: 'custom:ha-log-email', title: evil }, makeHass({ entities, states, logs: [] }).hass);
+  await settle();
+  assert.equal(full.shadowRoot.querySelector('img, script'), null);
+  assert.equal(text(full.shadowRoot.querySelector('[data-log-window]')), 'No data for the last 24 h');
+});
+
 test('entity summary for a household member: value, secondary line, state and zero WS calls', async t => {
   const window = page(t);
   const next = new Date(Date.now() + 2 * 3600000).toISOString();
@@ -134,7 +271,10 @@ test('entity summary for a household member: value, secondary line, state and ze
   assert.equal(text(root.querySelector('.hat-l-name')), 'Logs');
   assert.equal(text(root.querySelector('.hat-l-value')), '3 errors');
   const clock = new Intl.DateTimeFormat('en', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(next));
-  assert.equal(text(root.querySelector('.hat-l-secondary')), `2 warnings · next report ${clock}`);
+  assert.equal(text(root.querySelector('.hat-l-secondary')), `2 warnings · 24 h · next report ${clock}`);
+  const open = root.querySelector('[data-hat-open]');
+  assert.equal(open.getAttribute('aria-label'), `Logs, 3 errors and 2 warnings in the last 24 h · next report ${clock}`);
+  assert.equal(open.getAttribute('title'), `3 errors and 2 warnings in the last 24 h · next report ${clock}`);
   assert.equal(root.querySelectorAll('[data-hat-action]').length, 0, 'no admin action for a household member');
   assert.deepEqual(calls.ws, []);
   assert.deepEqual(calls.services, []);
@@ -168,7 +308,7 @@ test('last_sent fills the secondary line when no log report is scheduled', async
   const { entities, states } = contractEntities({ errors: '1', warnings: '0', lastSent: sent });
   const card = mount(window, { variant: 'compact', show_name: true }, makeHass({ admin: false, entities, states }).hass);
   await settle();
-  assert.match(text(card.shadowRoot.querySelector('.hat-l-summary')), /^0 warnings · sent \d{2}:\d{2}$/);
+  assert.match(text(card.shadowRoot.querySelector('.hat-l-summary')), /^0 warnings · 24 h · sent \d{2}:\d{2}$/);
 });
 
 test('Polish summary wording', async t => {
@@ -179,7 +319,8 @@ test('Polish summary wording', async t => {
   await settle();
   assert.equal(text(small(card).querySelector('.hat-l-name')), 'Logi');
   assert.equal(text(small(card).querySelector('.hat-l-value')), '3 błędy');
-  assert.match(text(small(card).querySelector('.hat-l-secondary')), /^5 ostrzeżeń · następny raport \d{2}:\d{2}$/);
+  assert.match(text(small(card).querySelector('.hat-l-secondary')), /^5 ostrzeżeń · 24 h · następny raport \d{2}:\d{2}$/);
+  assert.match(small(card).querySelector('[data-hat-open]').getAttribute('aria-label'), /^Logi, 3 błędy i 5 ostrzeżeń w ostatnich 24 h · następny raport \d{2}:\d{2}$/);
 });
 
 test('household member without counter entities sees "No access · administrator only" and no WS call', async t => {
@@ -209,7 +350,8 @@ test('administrator without counter entities falls back to today\'s system_log/l
   await settle();
   assert.deepEqual(calls.ws.map(c => c.type), ['system_log/list']);
   assert.equal(text(small(card).querySelector('.hat-l-value')), '2 errors');
-  assert.equal(text(small(card).querySelector('.hat-l-secondary')), '1 warning');
+  assert.equal(text(small(card).querySelector('.hat-l-secondary')), '1 warning · current HA log');
+  assert.equal(small(card).querySelector('[data-hat-open]').getAttribute('aria-label'), 'Logs, 2 errors and 1 warning in the current HA log');
   assert.equal(small(card).dataset.state, 'error');
   card.hass = { ...hass };
   await settle();

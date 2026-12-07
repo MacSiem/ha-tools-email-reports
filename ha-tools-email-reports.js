@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT
  * HA Tools Email Reports bundle v4.10.1
  * ha-energy-email.js — MacSiem/ha-tools-email-reports/ha-energy-email.js v4.9.7 sha256:b25e0909df650a0e6da7b88072767027234e1c31696c609b0352a020a7188aa7
- * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.10.1 sha256:df2eefb3e17cfeba9ccbc6908b86dfc785f61b20cbd966c9260785f41a3a2b43
+ * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.10.1 sha256:3a10ecd2ad7b2468d8dc59564239d8553fdc9c6a37ff3db8bffa48b38753bb12
  * ha-smart-reports.js — MacSiem/ha-smart-reports/ha-smart-reports.js v4.4.1 sha256:725a94db48c1146a3653d8927c4e620183bad36a013ef1e4ccb26d1f3e140952
  */
 (function() {
@@ -3792,7 +3792,7 @@ class HALogEmail extends HTMLElement {
       return;
     }
     if (this._hass.user?.is_admin !== true) {
-      this.shadowRoot.innerHTML = `<ha-card style="padding:20px"><strong>${_esc(this._config.title || 'Log Email Summary')}</strong><p>${this._lang === 'pl' ? 'Dziennik systemowy i wysyłanie raportów są dostępne tylko dla administratora.' : 'System logs and report controls require an administrator.'}</p></ha-card>`;
+      this.shadowRoot.innerHTML = `<ha-card style="padding:20px">${LOG_LAYOUT_API.showTitle(this._layout) ? `<strong>${_esc(this._config.title || 'Log Email Summary')}</strong>` : ''}<p>${this._lang === 'pl' ? 'Dziennik systemowy i wysyłanie raportów są dostępne tylko dla administratora.' : 'System logs and report controls require an administrator.'}</p></ha-card>`;
       return;
     }
     const logView = ['overview', 'errors', 'warnings'].includes(this._activeTab);
@@ -3818,6 +3818,10 @@ class HALogEmail extends HTMLElement {
     const logWindow = this._logWindowState();
     this._logWindowKey = logWindow ? logWindow.key : null;
     const badgeLabel = logWindow && logView ? this._currentLogLabel(statusLabel) : statusLabel;
+    // show_title: false (set by the full-card window, whose header carries the title) hides
+    // only the icon and title; the 24 h line and the badge stay.
+    const headerTitle = LOG_LAYOUT_API.showTitle(this._layout) ? `          <span class="header-icon">\uD83D\uDEA8</span>
+          <span class="header-title">${_esc(this._config.title || 'Log Email Summary')}</span>` : '';
 
     const tabs = [
       { id: 'overview', label: this._t.overview, icon: '\uD83D\uDCCA' },
@@ -4248,13 +4252,11 @@ ${_LOG_RECORD_CSS}
 
       <ha-card class="card">
         ${this._layout?.show_header === false ? '' : logWindow ? `<div class="header" style="flex-wrap:wrap;row-gap:6px">
-          <span class="header-icon">\uD83D\uDEA8</span>
-          <span class="header-title">${_esc(this._config.title || 'Log Email Summary')}</span>
+${headerTitle}
           <p class="header-window" data-log-window style="flex:1 0 100%;margin:0;font-size:13px;line-height:1.4;font-weight:600;color:var(--bento-text);overflow-wrap:anywhere">${logWindow.html}</p>
           <span class="header-badge"${logView ? ' data-log-current' : ''} style="margin-left:0;background:var(--bento-bg-2);color:var(--bento-text)">${badgeLabel}</span>
         </div>` : `<div class="header">
-          <span class="header-icon">\uD83D\uDEA8</span>
-          <span class="header-title">${_esc(this._config.title || 'Log Email Summary')}</span>
+${headerTitle}
           <span class="header-badge" style="background:var(--bento-bg-2);color:var(--bento-text)">${statusLabel}</span>
         
         </div>`}

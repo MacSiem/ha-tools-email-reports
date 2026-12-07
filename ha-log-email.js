@@ -3658,7 +3658,7 @@ class HALogEmail extends HTMLElement {
       return;
     }
     if (this._hass.user?.is_admin !== true) {
-      this.shadowRoot.innerHTML = `<ha-card style="padding:20px"><strong>${_esc(this._config.title || 'Log Email Summary')}</strong><p>${this._lang === 'pl' ? 'Dziennik systemowy i wysyłanie raportów są dostępne tylko dla administratora.' : 'System logs and report controls require an administrator.'}</p></ha-card>`;
+      this.shadowRoot.innerHTML = `<ha-card style="padding:20px">${LOG_LAYOUT_API.showTitle(this._layout) ? `<strong>${_esc(this._config.title || 'Log Email Summary')}</strong>` : ''}<p>${this._lang === 'pl' ? 'Dziennik systemowy i wysyłanie raportów są dostępne tylko dla administratora.' : 'System logs and report controls require an administrator.'}</p></ha-card>`;
       return;
     }
     const logView = ['overview', 'errors', 'warnings'].includes(this._activeTab);
@@ -3684,6 +3684,10 @@ class HALogEmail extends HTMLElement {
     const logWindow = this._logWindowState();
     this._logWindowKey = logWindow ? logWindow.key : null;
     const badgeLabel = logWindow && logView ? this._currentLogLabel(statusLabel) : statusLabel;
+    // show_title: false (set by the full-card window, whose header carries the title) hides
+    // only the icon and title; the 24 h line and the badge stay.
+    const headerTitle = LOG_LAYOUT_API.showTitle(this._layout) ? `          <span class="header-icon">\uD83D\uDEA8</span>
+          <span class="header-title">${_esc(this._config.title || 'Log Email Summary')}</span>` : '';
 
     const tabs = [
       { id: 'overview', label: this._t.overview, icon: '\uD83D\uDCCA' },
@@ -4114,13 +4118,11 @@ ${_LOG_RECORD_CSS}
 
       <ha-card class="card">
         ${this._layout?.show_header === false ? '' : logWindow ? `<div class="header" style="flex-wrap:wrap;row-gap:6px">
-          <span class="header-icon">\uD83D\uDEA8</span>
-          <span class="header-title">${_esc(this._config.title || 'Log Email Summary')}</span>
+${headerTitle}
           <p class="header-window" data-log-window style="flex:1 0 100%;margin:0;font-size:13px;line-height:1.4;font-weight:600;color:var(--bento-text);overflow-wrap:anywhere">${logWindow.html}</p>
           <span class="header-badge"${logView ? ' data-log-current' : ''} style="margin-left:0;background:var(--bento-bg-2);color:var(--bento-text)">${badgeLabel}</span>
         </div>` : `<div class="header">
-          <span class="header-icon">\uD83D\uDEA8</span>
-          <span class="header-title">${_esc(this._config.title || 'Log Email Summary')}</span>
+${headerTitle}
           <span class="header-badge" style="background:var(--bento-bg-2);color:var(--bento-text)">${statusLabel}</span>
         
         </div>`}

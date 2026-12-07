@@ -553,3 +553,176 @@ test('bundle: the layout module is not a window global and loading twice does no
   assert.doesNotThrow(() => window.eval(read('ha-tools-email-reports.js')));
   assert.equal(window.customCards.filter(card => card.type === 'ha-log-email').length, 1);
 });
+
+// ---- 4.10.2: card layout 1.0.2 (show_title, dialog title, focus return, household) ----
+
+// Golden render of 4.10.1 (a68bf25) for configurations without `variant`. Stored as a
+// fixture so the test needs no git history. Regenerate only from the released 4.10.1 file:
+// WRITE_4101_GOLDEN=1 LOG_EMAIL_4101_SOURCE=/path/to/4.10.1/ha-log-email.js node --test ...
+const GOLDEN_4101 = path.join(ROOT, 'tests/fixtures/log-email-4.10.1-no-variant.json');
+const GOLDEN_4101_CASES = {
+  'admin-pl-entities': { language: 'pl', config: { type: 'custom:ha-log-email', title: 'Logi <b>' }, entities: { errors: '972', warnings: '259' } },
+  'admin-en-no-entities': { language: 'en', config: { type: 'custom:ha-log-email', email_recipient: 'ops@example.test', max_entries: 20 } },
+  'admin-en-schedule-tab': { language: 'en', config: { type: 'custom:ha-log-email', default_tab: 'schedule' }, entities: { errors: '2', warnings: '0' } },
+  'admin-en-hidden-header': { language: 'en', config: { type: 'custom:ha-log-email', show_header: false }, entities: { errors: '2', warnings: '1' } },
+  'household-pl': { language: 'pl', admin: false, config: { type: 'custom:ha-log-email', title: 'Dziennik' }, entities: { errors: '3', warnings: '2' } },
+  'household-en-legacy-compact': { language: 'en', admin: false, config: { type: 'custom:ha-log-email', compact: true } },
+};
+async function goldenRender4101(t, code) {
+  const out = {};
+  for (const [name, spec] of Object.entries(GOLDEN_4101_CASES)) {
+    const window = page(t, null, code);
+    const extra = spec.entities ? contractEntities(spec.entities) : {};
+    const { hass } = makeHass({ language: spec.language, admin: spec.admin !== false, logs: [], ...extra });
+    const card = mount(window, spec.config, hass);
+    await settle();
+    out[name] = card.shadowRoot.innerHTML;
+  }
+  return out;
+}
+
+test('no variant renders exactly like 4.10.1 (golden fixture), standalone and in the bundle', async t => {
+  if (process.env.WRITE_4101_GOLDEN === '1') {
+    const released = fs.readFileSync(process.env.LOG_EMAIL_4101_SOURCE, 'utf8');
+    assert.match(released, /ha-log-email v4\.10\.1/, 'regenerate only from the 4.10.1 release file');
+    fs.writeFileSync(GOLDEN_4101, JSON.stringify(await goldenRender4101(t, released), null, 1) + '\n');
+  }
+  const golden = JSON.parse(fs.readFileSync(GOLDEN_4101, 'utf8'));
+  assert.deepEqual(Object.keys(golden), Object.keys(GOLDEN_4101_CASES));
+  for (const source of SOURCES) {
+    const now = await goldenRender4101(t, read(source));
+    for (const name of Object.keys(GOLDEN_4101_CASES)) assert.equal(now[name], golden[name], `${source}: ${name}`);
+  }
+});
+
+test('show_title: false hides only the header icon and title; the 24 h line and the badge stay', async t => {
+  for (const source of SOURCES) {
+    const window = page(t, source);
+    const values = contractEntities({ errors: '972', warnings: '259' });
+    const card = mount(window, { type: 'custom:ha-log-email', title: 'System logs', variant: 'full', show_title: false }, makeHass({ ...values, logs: [] }).hass);
+    await settle();
+    const header = card.shadowRoot.querySelector('.header');
+    assert.ok(header, `${source}: the header stays`);
+    assert.equal(header.querySelector('.header-icon, .header-title'), null, `${source}: no icon or title`);
+    assert.doesNotMatch(text(card.shadowRoot), /System logs/);
+    assert.equal(text(header.querySelector('[data-log-window]')), '972 errors · 259 warnings in the last 24 h');
+    assert.equal(text(header.querySelector('.header-badge[data-log-current]')), 'Current HA log: No retained problems');
+    assert.ok(card.shadowRoot.querySelector('.tabs [data-tab="overview"]'), 'tabs stay');
+    // Without the counters the header keeps only the badge.
+    const plainCard = mount(window, { type: 'custom:ha-log-email', show_title: false }, makeHass({ logs: [] }).hass);
+    await settle();
+    const plainHeader = plainCard.shadowRoot.querySelector('.header');
+    assert.equal(plainHeader.querySelector('.header-icon, .header-title'), null);
+    assert.equal(text(plainHeader.querySelector('.header-badge')), 'No retained problems');
+  }
+});
+
+test('show_title does not change the 24 h line, which follows show_header only', async t => {
+  const window = page(t);
+  const values = contractEntities({ errors: '2', warnings: '1' });
+  for (const [config, expected] of [[{ show_title: false }, true], [{ show_title: true }, true], [{ show_header: false, show_title: true }, false], [{ show_header: false, show_title: false }, false]]) {
+    const card = mount(window, { type: 'custom:ha-log-email', ...config }, makeHass({ ...values, logs: [] }).hass);
+    await settle();
+    assert.equal(!!card._logWindowState(), expected, JSON.stringify(config));
+    assert.equal(!!card.shadowRoot.querySelector('[data-log-window]'), expected, JSON.stringify(config));
+  }
+  const titled = mount(window, { type: 'custom:ha-log-email', title: 'System logs', show_title: true }, makeHass({ ...values, logs: [] }).hass);
+  await settle();
+  assert.equal(text(titled.shadowRoot.querySelector('.header-title')), 'System logs');
+  assert.ok(titled.shadowRoot.querySelector('.header-icon'));
+});
+
+test('household full card with show_title: false shows its notice without a second title', async t => {
+  const window = page(t);
+  const { hass, calls } = makeHass({ admin: false, ...contractEntities() });
+  const card = mount(window, { type: 'custom:ha-log-email', title: 'House journal', variant: 'full', show_title: false }, hass);
+  await settle();
+  assert.doesNotMatch(text(card.shadowRoot), /House journal/);
+  assert.match(text(card.shadowRoot), /require an administrator/);
+  const titled = mount(window, { type: 'custom:ha-log-email', title: 'House journal' }, hass);
+  await settle();
+  assert.match(text(titled.shadowRoot), /^House journal ?System logs and report controls require an administrator\.$/);
+  assert.deepEqual(calls.ws, []);
+  assert.deepEqual(calls.services, []);
+});
+
+const DIALOG_TAG = 'ha-tools-full-card-dialog-v1';
+async function openDialog(window, card) {
+  card.shadowRoot.querySelector('[data-hat-open]').click();
+  await settle();
+  return window.document.querySelector(DIALOG_TAG);
+}
+
+test('dialog title: the small card name, then its title, then Logs / Logi', async t => {
+  for (const [config, language, title] of [
+    [{ variant: 'button', name: 'Dziennik', title: 'System logs' }, 'en', 'Dziennik'],
+    [{ variant: 'tile', title: 'System logs' }, 'en', 'System logs'],
+    [{ variant: 'compact' }, 'en', 'Logs'],
+    [{ variant: 'tile' }, 'pl', 'Logi'],
+  ]) {
+    const window = page(t);
+    const card = mount(window, config, makeHass({ admin: false, language, ...contractEntities() }).hass);
+    await settle();
+    const dialog = await openDialog(window, card);
+    assert.equal(dialog.shadowRoot.querySelector('#t').textContent, title, JSON.stringify(config));
+    assert.equal(dialog.shadowRoot.querySelector('dialog').getAttribute('aria-labelledby'), 't');
+  }
+});
+
+for (const source of SOURCES) for (const variant of ['button', 'tile', 'compact']) test(`${source}: ${variant} opens the full card in the module window, never in place; the title shows once`, async t => {
+  const window = page(t, source);
+  const values = contractEntities({ errors: '972', warnings: '259' });
+  const { hass } = makeHass({ ...values, logs: [], services: { ha_tools_email: { send_now: {} } } });
+  const card = mount(window, { variant, title: 'System logs' }, hass);
+  await settle();
+  const dialog = await openDialog(window, card);
+  assert.ok(dialog, 'the module window opened');
+  assert.ok(card.shadowRoot.querySelector('[data-log-small] .hat-l'), 'the small card stays small');
+  assert.equal(card.shadowRoot.querySelector('.tabs, .header'), null, 'nothing expanded in place');
+  assert.equal(plain(card.getGridOptions()).rows, variant === 'compact' ? 'auto' : 1);
+  const inner = dialog.card;
+  assert.equal(inner._layout.variant, 'full');
+  assert.equal(inner._layout.show_title, false);
+  assert.equal(dialog.shadowRoot.querySelector('#t').textContent, 'System logs');
+  const header = inner.shadowRoot.querySelector('.header');
+  assert.equal(header.querySelector('.header-icon, .header-title'), null, 'the dialog header carries the title');
+  assert.equal(text(header.querySelector('[data-log-window]')), '972 errors · 259 warnings in the last 24 h');
+  assert.ok(header.querySelector('.header-badge'));
+  assert.equal((text(dialog.shadowRoot.querySelector('dialog')).match(/System logs/g) || []).length, 1, 'one title');
+});
+
+test('the window keeps show_title: true from the small card YAML and passes show_header through', async t => {
+  const window = page(t);
+  const { hass } = makeHass({ ...contractEntities(), logs: [] });
+  const card = mount(window, { variant: 'tile', title: 'System logs', show_title: true }, hass);
+  await settle();
+  let dialog = await openDialog(window, card);
+  assert.equal(text(dialog.card.shadowRoot.querySelector('.header-title')), 'System logs');
+  dialog.close();
+  await settle();
+  const hidden = mount(window, { variant: 'tile', show_header: false }, hass);
+  await settle();
+  dialog = await openDialog(window, hidden);
+  assert.equal(dialog.card.shadowRoot.querySelector('.header'), null);
+});
+
+test('focus returns to the small card after it re-rendered while the window was open', async t => {
+  const window = page(t);
+  const first = contractEntities({ errors: '3', warnings: '1' });
+  const { hass } = makeHass({ admin: false, ...first });
+  const card = mount(window, { variant: 'tile' }, hass);
+  await settle();
+  const opener = card.shadowRoot.querySelector('[data-hat-open]');
+  opener.focus();
+  const dialog = await openDialog(window, card);
+  const states = { ...hass.states, 'sensor.ha_tools_email_errors_last_day': { entity_id: 'sensor.ha_tools_email_errors_last_day', state: '4', attributes: {} } };
+  card.hass = { ...hass, states };
+  const rebuilt = card.shadowRoot.querySelector('[data-hat-open]');
+  assert.notEqual(rebuilt, opener, 'the summary was rebuilt');
+  assert.equal(opener.isConnected, false);
+  dialog.close();
+  await settle();
+  assert.equal(window.document.querySelector(DIALOG_TAG), null);
+  assert.equal(window.document.activeElement, card);
+  assert.equal(card.shadowRoot.activeElement, rebuilt);
+});

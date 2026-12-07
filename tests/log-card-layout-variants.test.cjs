@@ -726,3 +726,25 @@ test('focus returns to the small card after it re-rendered while the window was 
   assert.equal(window.document.activeElement, card);
   assert.equal(card.shadowRoot.activeElement, rebuilt);
 });
+
+test('household: small card and window make no WebSocket or service call and show no administrator control', async t => {
+  for (const source of SOURCES) for (const variant of ['button', 'tile', 'compact']) for (const withEntities of [true, false]) {
+    const window = page(t, source);
+    const { hass, calls } = makeHass({ admin: false, ...(withEntities ? contractEntities() : {}), services: { ha_tools_email: { send_now: {}, send: {}, test: {}, get_config: {} }, persistent_notification: { create: {} } } });
+    const card = mount(window, { variant, title: 'System logs' }, hass);
+    await settle();
+    const label = `${source} ${variant} entities=${withEntities}`;
+    assert.equal(card.shadowRoot.querySelector('[data-hat-action], .hat-l-actions, button'), null, `${label}: no quick action, no empty action row`);
+    const dialog = await openDialog(window, card);
+    const inner = dialog.card;
+    await settle();
+    assert.equal(inner.shadowRoot.querySelector('button, select, input, textarea, .tabs, .footer, [data-log-window]'), null, `${label}: read-only notice only`);
+    assert.match(text(inner.shadowRoot), /require an administrator/);
+    card.hass = { ...hass, states: { ...hass.states } };
+    await settle();
+    dialog.close();
+    await settle();
+    assert.deepEqual(calls.ws, [], `${label}: WS`);
+    assert.deepEqual(calls.services, [], `${label}: services`);
+  }
+});

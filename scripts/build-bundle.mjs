@@ -45,13 +45,13 @@ function loadSources() {
 // and cannot clash with another bundle's copy (Energy Optimizer keeps its own).
 const layoutPath = 'shared/ha-tools-card-layout.js';
 const layoutMarker = '// HA_CARD_LAYOUT_START';
-const pinnedLayoutSha256 = '63c748d9cce9dd07af85b92c508cb720ab616bd8aff2348e3fa59c0c72299617';
+const pinnedLayoutSha256 = 'c07a9f86e252cf52b2db4351a848085349e0e176f2e0cea04051504a4a7039a0';
 
 export function cardLayoutBlock() {
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   const raw = fs.readFileSync(path.join(root, layoutPath));
   const expected = manifest['ha-log-email.js']?.sharedCardLayout;
-  const provenance = { path: layoutPath, version: '1.0.0', sha256: digest(raw) };
+  const provenance = { path: layoutPath, version: '1.0.2', sha256: digest(raw) };
   if (provenance.sha256 !== pinnedLayoutSha256) throw new Error(`card layout module hash ${provenance.sha256} is not the pinned ${pinnedLayoutSha256}`);
   if (JSON.stringify(expected) !== JSON.stringify(provenance)) throw new Error('card layout provenance mismatch: run node scripts/sync-email-schedules.cjs --write');
   const inline = raw.toString('utf8').split('// Node tests use the canonical factory;')[0].trimEnd();

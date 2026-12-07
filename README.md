@@ -21,13 +21,13 @@ Part of the [HA Tools](https://github.com/MacSiem) ecosystem.
 
 | Card | Version | Requires | Primary home |
 |---|---|---|---|
-| `ha-log-email` — Log Email | 4.10.1 | [HA Tools Email](https://github.com/MacSiem/ha-tools-email-integration) to send mail: 2.2.0+ for server schedules, 2.3.0+ for preview and manual sends | this repository |
-| `ha-smart-reports` — Smart Reports | 4.4.0 | Nothing extra for Recorder reports (no SMTP); optional Calendar and shared tariffs need HA Tools Email 2.4.2+ | [Smart Reports](https://github.com/MacSiem/ha-smart-reports) |
+| `ha-log-email` — Log Email | 4.10.2 | [HA Tools Email](https://github.com/MacSiem/ha-tools-email-integration) to send mail: 2.2.0+ for server schedules, 2.3.0+ for preview and manual sends | this repository |
+| `ha-smart-reports` — Smart Reports | 4.4.1 | Nothing extra for Recorder reports (no SMTP); optional Calendar and shared tariffs need HA Tools Email 2.4.2+ | [Smart Reports](https://github.com/MacSiem/ha-smart-reports) |
 | `ha-energy-email` — compatibility wrapper | 4.9.7 (unchanged) | [Energy Optimizer](https://github.com/MacSiem/ha-energy-optimizer), which provides the actual card | [Energy Optimizer](https://github.com/MacSiem/ha-energy-optimizer) |
 
 The whole bundle needs Home Assistant 2024.5.0 or newer (see [Compatibility](#compatibility)).
 
-The Smart Reports card in this bundle is the standalone Smart Reports 4.4.0
+The Smart Reports card in this bundle is the standalone Smart Reports 4.4.1
 release: the vendored `ha-smart-reports.js` is byte-identical to it, and the bundle
 holds that file without its inline copy of the shared card layout module, which the
 bundle carries once for all cards. The [standalone repository](https://github.com/MacSiem/ha-smart-reports)
@@ -212,7 +212,10 @@ type: custom:ha-log-email
 
 Without `variant` the card is the full Log Email card, exactly as before.
 `variant` makes it a small dashboard card that opens the full card in a
-dialog when tapped:
+window over the dashboard when tapped. The window is titled with the card's
+`name`, then its `title`, then **Logs**; the card inside it leaves out its own
+icon and title, so the title shows once. Esc, Back or Close returns focus to
+the small card:
 
 ```yaml
 # Half-width button, like a bubble button: Logs · 3 errors
@@ -257,6 +260,7 @@ show_header: false
 | `quick_actions` | `[send_now]` or `[]` | `[send_now]` |
 | `tabs`, `default_tab` | `overview`, `errors`, `warnings`, `schedule`, `preview`, `send`, `history` | all tabs / `overview` |
 | `title`, `email_recipient`, `max_entries`, `show_header`, `show_support` | as before | |
+| `show_title` | `false` hides only the full card's icon and title (the 24-hour line and the badge stay); the window sets it | shown |
 
 The small sizes show **Logs**, the errors of the last 24 hours, the warnings
 and the time of the next log report. The state colour is red for errors or a
@@ -395,7 +399,7 @@ remote font, CDN or panel/discovery runtime dependency.
 ## Smart Reports source and bundle parity
 
 `ha-smart-reports.js` is a vendored, byte-identical copy of the standalone
-Smart Reports runtime (currently 4.4.0). In the bundle, its inline card layout
+Smart Reports runtime (currently 4.4.1). In the bundle, its inline card layout
 block is removed only after the whole file matches its pinned digest and the block
 matches the pinned shared module byte for byte; the bundle keeps one copy. `generated-sources.json` pins owner, path, version and
 SHA-256 provenance for all three inputs, and `scripts/build-bundle.mjs --check`

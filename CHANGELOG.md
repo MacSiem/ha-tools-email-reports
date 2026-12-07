@@ -1,5 +1,14 @@
 # Changelog — HA Tools — Email & Reports
 
+## 4.10.2 (2026-12-07)
+
+- Log Email shows its title once in the window that opens from Button, Tile and Compact. The window is titled with the card's `name`, then its `title`, then **Logs**, and the full card inside it leaves out its own icon and title; the 24-hour line, the badge and the tabs stay. The new `show_title: false` option does the same on a full card.
+- That window keeps keyboard focus inside while it is open, leaves the dashboard behind it inert, and returns focus to the small card even when the card refreshed meanwhile. Button and Tile follow the Bubble Card button more closely (icon circle, text sizes and the theme's button shadow).
+- Household members (users who are not administrators) see the Log Email values from the HA Tools Email entities and no administrator control; the small card and its window send no administrator request.
+- Log Email cards without a size (`variant`) look exactly as in 4.10.1.
+- Bundle Smart Reports card 4.4.1, byte-identical to the standalone Smart Reports 4.4.1 release: **Open report** on Tile and Compact opens the full report in a window instead of growing the card in place, the report title shows once there, and household members no longer see the administrator-only **Open Energy configuration** link. See the Smart Reports changelog for details.
+- The bundle carries the shared HA Tools card layout 1.0.2 once for both cards.
+
 ## 4.10.1 (2026-12-06)
 
 - Log Email says which errors and warnings it counts: the small sizes mark the HA Tools Email counters as the last 24 h, and the full card header shows those 24-hour counts above the current Home Assistant log numbers.

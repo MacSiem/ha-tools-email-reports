@@ -89,16 +89,16 @@ test('vendored Smart Reports matches its declared source digest and optional can
   }
 });
 
-// 4.10.2: Smart Reports 4.4.1 (byte copy of the standalone release) and card layout 1.0.2.
-test('manifest pins Smart Reports 4.4.1 and card layout 1.0.2 with their digests', () => {
+// 4.10.2: Smart Reports 4.4.1 (byte copy of the standalone release) and card layout 1.0.3.
+test('manifest pins Smart Reports 4.4.1 and card layout 1.0.3 with their digests', () => {
   const digest = relative => crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, relative))).digest('hex');
-  assert.deepEqual(MANIFEST['ha-smart-reports.js'], { owner: 'MacSiem/ha-smart-reports', path: 'ha-smart-reports.js', version: '4.4.1', sha256: '4cd41308c73746991524b242a37375a8976c67c5c6722939c79194c740a8d7c3' });
+  assert.deepEqual(MANIFEST['ha-smart-reports.js'], { owner: 'MacSiem/ha-smart-reports', path: 'ha-smart-reports.js', version: '4.4.1', sha256: '91944378c072e8c80867087df2abcf8afbe98282adcaef087cdb2ec42ba590c7' });
   assert.equal(digest('ha-smart-reports.js'), MANIFEST['ha-smart-reports.js'].sha256);
-  assert.deepEqual(MANIFEST['ha-log-email.js'].sharedCardLayout, { path: 'shared/ha-tools-card-layout.js', version: '1.0.2', sha256: 'c07a9f86e252cf52b2db4351a848085349e0e176f2e0cea04051504a4a7039a0' });
+  assert.deepEqual(MANIFEST['ha-log-email.js'].sharedCardLayout, { path: 'shared/ha-tools-card-layout.js', version: '1.0.3', sha256: '23dc9e1be8262e1f655f74cdb2d1e1de19738d269f8810832cf1f5a31af2a9a5' });
   assert.equal(digest('shared/ha-tools-card-layout.js'), MANIFEST['ha-log-email.js'].sharedCardLayout.sha256);
   for (const name of ['ha-log-email.js', 'ha-smart-reports.js']) {
     const source = fs.readFileSync(path.join(ROOT, name), 'utf8');
-    assert.equal(occurrences(source, '// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.2 SHA256 c07a9f86e252cf52b2db4351a848085349e0e176f2e0cea04051504a4a7039a0\n// HA_CARD_LAYOUT_START\n'), 1, name);
+    assert.equal(occurrences(source, '// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.3 SHA256 23dc9e1be8262e1f655f74cdb2d1e1de19738d269f8810832cf1f5a31af2a9a5\n// HA_CARD_LAYOUT_START\n'), 1, name);
   }
 });
 
@@ -114,7 +114,7 @@ test('bundle contains each source exactly once and --check is clean', () => {
   const sha = crypto.createHash('sha256').update(layout).digest('hex');
   assert.equal(occurrences(bundle, '// HA_CARD_LAYOUT_START'), 1);
   assert.equal(occurrences(bundle, 'function createCardLayoutV1('), 1);
-  assert.equal(occurrences(bundle, `// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.2 SHA256 ${sha}\n// HA_CARD_LAYOUT_START\n${layout.toString('utf8').split('// Node tests use the canonical factory;')[0].trimEnd()}\n// HA_CARD_LAYOUT_END\n`), 1);
+  assert.equal(occurrences(bundle, `// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.3 SHA256 ${sha}\n// HA_CARD_LAYOUT_START\n${layout.toString('utf8').split('// Node tests use the canonical factory;')[0].trimEnd()}\n// HA_CARD_LAYOUT_END\n`), 1);
   assert.equal(sha, MANIFEST['ha-log-email.js'].sharedCardLayout.sha256);
   const result = spawnSync(process.execPath, ['scripts/build-bundle.mjs', '--check'], { cwd: ROOT, encoding: 'utf8' });
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
@@ -250,7 +250,7 @@ for(const [label,files]of [['standalone',[VENDORED]],['bundle',[BUNDLE]],['bundl
 function sharedLayoutBlock() {
   const layout = fs.readFileSync(path.join(ROOT, 'shared/ha-tools-card-layout.js'));
   const sha = crypto.createHash('sha256').update(layout).digest('hex');
-  return `// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.2 SHA256 ${sha}\n// HA_CARD_LAYOUT_START\n${layout.toString('utf8').split('// Node tests use the canonical factory;')[0].trimEnd()}\n// HA_CARD_LAYOUT_END\n`;
+  return `// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.3 SHA256 ${sha}\n// HA_CARD_LAYOUT_START\n${layout.toString('utf8').split('// Node tests use the canonical factory;')[0].trimEnd()}\n// HA_CARD_LAYOUT_END\n`;
 }
 
 function repin(directory, name, contents) {
@@ -298,6 +298,19 @@ test('DB1 builder rejects a shared layout module that is not the pinned hash', (
   fs.writeFileSync(path.join(directory, 'shared/ha-tools-card-layout.js'), fs.readFileSync(path.join(ROOT, 'shared/ha-tools-card-layout.js'), 'utf8') + '\n');
   const result = check(directory);
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /card layout module hash [a-f0-9]{64} is not the pinned c07a9f86/);
+  assert.match(result.stderr, /card layout module hash [a-f0-9]{64} is not the pinned 23dc9e1b/);
   fs.rmSync(directory, { recursive: true, force: true });
+});
+
+// 4.10.2: the HACS frontend check reads a generated bundle's version from its header. The
+// vendored card layout 1.0.3 names its own version LAYOUT_VERSION, so the bundle carries no
+// `const VERSION` literal for the layout module.
+test('bundle header names the release and the vendored layout declares no VERSION constant', () => {
+  const bundle = fs.readFileSync(BUNDLE, 'utf8');
+  const release = MANIFEST['ha-log-email.js'].version;
+  assert.equal(bundle.startsWith('/* GENERATED FILE'), true);
+  assert.match(bundle, new RegExp(`^ \\* HA Tools Email Reports bundle v${release.replace(/\./g, '\\.')}$`, 'm'));
+  const block = bundle.split('// HA_CARD_LAYOUT_START\n')[1].split('\n// HA_CARD_LAYOUT_END')[0];
+  assert.equal([...block.matchAll(/const VERSION = ['"]\d+\.\d+\.\d+['"]/g)].length, 0);
+  assert.match(block, /^  const LAYOUT_VERSION = '1\.0\.3';$/m);
 });

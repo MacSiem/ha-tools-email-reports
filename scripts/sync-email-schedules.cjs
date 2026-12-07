@@ -30,7 +30,7 @@ for (const [modulePath, marker, property] of [
   const layoutPath = 'shared/ha-tools-card-layout.js';
   const raw = fs.readFileSync(path.join(root, layoutPath));
   const inline = raw.toString('utf8').split('// Node tests use the canonical factory;')[0].trimEnd();
-  const provenance = {path: layoutPath, version: '1.0.2', sha256: digest(raw)};
+  const provenance = {path: layoutPath, version: '1.0.3', sha256: digest(raw)};
   const pattern = /^\/\/ Provenance: ha-tools-shared shared\/ha-tools-card-layout\.js \S+ SHA256 \S+\n\/\/ HA_CARD_LAYOUT_START\n[\s\S]*?\/\/ HA_CARD_LAYOUT_END$/gm;
   const found = text.match(pattern) || [];
   if (found.length !== 1) throw new Error('Expected one card layout block');

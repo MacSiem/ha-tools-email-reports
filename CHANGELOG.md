@@ -6,7 +6,7 @@
 - That window keeps keyboard focus inside while it is open, leaves the dashboard behind it inert, and returns focus to the small card even when the card refreshed meanwhile. Button and Tile follow the Bubble Card button more closely (icon circle, text sizes and the theme's button shadow).
 - Household members (users who are not administrators) see the Log Email values from the HA Tools Email entities and no administrator control; the small card and its window send no administrator request.
 - Log Email cards without a size (`variant`) look exactly as in 4.10.1.
-- Bundle Smart Reports card 4.4.1, byte-identical to the standalone Smart Reports 4.4.1 release: **Open report** on Tile and Compact opens the full report in a window instead of growing the card in place, the report title shows once there, and household members no longer see the administrator-only **Open Energy configuration** link. See the Smart Reports changelog for details.
+- Bundle Smart Reports card 4.4.1, byte-identical to the standalone Smart Reports 4.4.1 release: a tap on Tile and **Open report** on Compact open the full report in a window instead of growing the card in place, the Tile now looks like the Button and Bubble Card's button, the report title shows once in the window, and household members no longer see the administrator-only **Open Energy configuration** link. See the Smart Reports changelog for details.
 - The bundle carries the shared HA Tools card layout 1.0.2 once for both cards.
 
 ## 4.10.1 (2026-12-06)

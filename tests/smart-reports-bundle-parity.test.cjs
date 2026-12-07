@@ -92,7 +92,7 @@ test('vendored Smart Reports matches its declared source digest and optional can
 // 4.10.2: Smart Reports 4.4.1 (byte copy of the standalone release) and card layout 1.0.2.
 test('manifest pins Smart Reports 4.4.1 and card layout 1.0.2 with their digests', () => {
   const digest = relative => crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, relative))).digest('hex');
-  assert.deepEqual(MANIFEST['ha-smart-reports.js'], { owner: 'MacSiem/ha-smart-reports', path: 'ha-smart-reports.js', version: '4.4.1', sha256: '725a94db48c1146a3653d8927c4e620183bad36a013ef1e4ccb26d1f3e140952' });
+  assert.deepEqual(MANIFEST['ha-smart-reports.js'], { owner: 'MacSiem/ha-smart-reports', path: 'ha-smart-reports.js', version: '4.4.1', sha256: '4cd41308c73746991524b242a37375a8976c67c5c6722939c79194c740a8d7c3' });
   assert.equal(digest('ha-smart-reports.js'), MANIFEST['ha-smart-reports.js'].sha256);
   assert.deepEqual(MANIFEST['ha-log-email.js'].sharedCardLayout, { path: 'shared/ha-tools-card-layout.js', version: '1.0.2', sha256: 'c07a9f86e252cf52b2db4351a848085349e0e176f2e0cea04051504a4a7039a0' });
   assert.equal(digest('shared/ha-tools-card-layout.js'), MANIFEST['ha-log-email.js'].sharedCardLayout.sha256);

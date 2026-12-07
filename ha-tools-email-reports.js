@@ -2,7 +2,7 @@
  * HA Tools Email Reports bundle v4.10.2
  * ha-energy-email.js — MacSiem/ha-tools-email-reports/ha-energy-email.js v4.9.7 sha256:b25e0909df650a0e6da7b88072767027234e1c31696c609b0352a020a7188aa7
  * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.10.2 sha256:a3ad8d83b3166160b3e16e47733cea70ab703a5aeffdf1f8375cd48ec8e185f5
- * ha-smart-reports.js — MacSiem/ha-smart-reports/ha-smart-reports.js v4.4.1 sha256:725a94db48c1146a3653d8927c4e620183bad36a013ef1e4ccb26d1f3e140952
+ * ha-smart-reports.js — MacSiem/ha-smart-reports/ha-smart-reports.js v4.4.1 sha256:4cd41308c73746991524b242a37375a8976c67c5c6722939c79194c740a8d7c3
  */
 (function() {
 // Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.2 SHA256 c07a9f86e252cf52b2db4351a848085349e0e176f2e0cea04051504a4a7039a0
@@ -8762,10 +8762,10 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
   };
   // variant: button. In the scaffold (own-analysis) mode the report card stays
   // hidden under the button and only feeds its numbers.
-  const SMART_BUTTON_CSS = `:host([data-smart-size=button]){display:block;block-size:100%;min-inline-size:0}
-:host([data-smart-size=button]) ha-card.card{display:none!important}
+  const SMART_BUTTON_CSS = `:host([data-smart-size=button]),:host([data-smart-size=tile]){display:block;block-size:100%;min-inline-size:0;font-family:inherit}
+:host([data-smart-size=button]) ha-card.card,:host([data-smart-size=tile]) ha-card.card{display:none!important}
 [data-smart-button]{block-size:100%}
-@container (max-width:140px){.hat-l[data-variant=button] [data-smart-rest]{display:none}}
+@container (max-width:140px){.hat-l[data-variant=button] [data-smart-rest],.hat-l[data-variant=tile] [data-smart-rest]{display:none}}
 .hat-l[data-state=warn]:not([style*="--hat-l-accent"]),.hat-l[data-state=error]:not([style*="--hat-l-accent"]){background:color-mix(in srgb,var(--hat-l-state) 22%,var(--hat-l-bg))}`;
 
   class HASmartReports extends HTMLElement {
@@ -9029,7 +9029,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
         }
         return;
       }
-      if (this._config.variant === 'button' && this._scaffoldRendered) this._renderButtonV44();
+      if (['button', 'tile'].includes(this._config.variant) && this._scaffoldRendered) this._renderButtonV44();
       else this._clearButtonV44();
     }
 
@@ -9055,6 +9055,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
     _smartSummaryV44() {
       const hass = this._hass, pl = String(languageOf(hass)).startsWith('pl');
       const base = {icon:'mdi:chart-box-outline', name:this._config.title, actions:[]};
+      if (this._config.variant === 'tile') return {...base, value:pl ? 'Wczytywanie…' : 'Loading…', secondary:'', state:'idle', ...(this._ownSummaryV44 || {})};
       const index = smartEnergyEntitiesV44(hass);
       if (index?.any) return {...base, ...smartEntitySummaryV44(hass, index)};
       return {...base, value:pl ? 'Brak danych' : 'Unknown', secondary:'', state:'idle', ...(this._ownSummaryV44 || {})};
@@ -9062,7 +9063,9 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
 
     _renderButtonV44() {
       const root = this.shadowRoot;
-      if (this.getAttribute('data-smart-size') !== 'button') this.setAttribute('data-smart-size', 'button');
+      // 4.4.1: the tile is drawn by the shared module like the button; only its tap opens the report the tile way.
+      const tile = this._config.variant === 'tile', size = tile ? 'tile' : 'button';
+      if (this.getAttribute('data-smart-size') !== size) this.setAttribute('data-smart-size', size);
       let mount = root.querySelector('[data-smart-button]');
       if (!mount) {
         this._unbindButtonV44?.(); this._unbindButtonV44 = null; this._buttonHtmlV44 = null;
@@ -9072,8 +9075,11 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       }
       let summary = null;
       try { summary = this._smartSummaryV44(); } catch (_) { summary = null; }
-      const layout = this._layoutV44 || {variant:'button'};
+      const layout = this._layoutV44 || {variant:size};
       let html = CARD_LAYOUT.renderSummary(layout, summary || {icon:'mdi:chart-box-outline', name:this._config.title, value:'—', state:'idle'}, smartEscapeV44);
+      // The tile's period and source stay in the tooltip and the spoken description.
+      if (tile) { const tip = typeof this._ownSummaryV44?.tooltip === 'string' ? this._ownSummaryV44.tooltip : '';
+        html = html.replace('data-hat-open ', `data-hat-open data-smart-open ${tip ? `title="${smartEscapeV44(tip)}" aria-description="${smartEscapeV44(tip)}" ` : ''}`); }
       // Like the tile, a button 140 px wide or less keeps only "5,5 kWh", never a cut "kWh · …"
       // (below 240 px the module already drops the secondary line); the spoken label stays whole.
       const value = typeof summary?.value === 'string' ? summary.value : '', cut = value.indexOf(' · ');
@@ -9087,7 +9093,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
         mount.innerHTML = html; this._buttonHtmlV44 = html;
         const target = mount.querySelector('[data-hat-open]');
         const gesture = which => CARD_LAYOUT.tapAction(layout, which).kind !== 'none' ? () => this._buttonGestureV44(which) : undefined;
-        this._unbindButtonV44 = target ? CARD_LAYOUT.bindCardActions(target, {tap:() => this._buttonGestureV44('tap'), hold:gesture('hold'), doubleTap:gesture('double_tap')}) : null;
+        this._unbindButtonV44 = target ? CARD_LAYOUT.bindCardActions(target, {tap:() => tile ? this._openReportV53(target) : this._buttonGestureV44('tap'), hold:gesture('hold'), doubleTap:gesture('double_tap')}) : null;
         if (focused) target?.focus({preventScroll:true});
       }
     }
@@ -10803,20 +10809,18 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       const primary=document.createElement('strong');primary.dataset.smartImport='';primary.textContent=format(energy,'kWh');section.append(primary);
       const costLine=document.createElement('span');costLine.dataset.smartCost='';costLine.textContent=`${calendar?t('Period cost','Koszt okresu'):this._t(state.cost?.method==='flat_rate_estimate'?'Estimated cost':'Actual cost')}: ${format(cost,currency)}`;
       if(this._config.variant==='tile'){
-        const icon=document.createElement('ha-icon');icon.setAttribute('icon',this._layoutV44?.icon||'mdi:chart-box-outline');icon.setAttribute('aria-hidden','true');section.prepend(icon);
+        // 4.4.1: the tile is drawn by the shared layout module exactly like the button (Bubble Card button metrics).
         const brief=(v,unit)=>{const n=number(v);return n===null?'—':`${n!==0&&Math.abs(n)<0.01?this._formatReportChange(n).replace(/^\+/,''):this._formatNumber(n,2).replace(/([.,]\d*?[1-9])0+$|[.,]0+$/, '$1')}${unit?' '+unit:''}`;};
-        // 4.4.0: the tile names itself like the button; the period stays in the tooltip and the spoken description.
-        heading.textContent=surfaceName;heading.title=surfaceName;
         let lead=brief(energy,'kWh'),rest=`${!calendar&&state.cost?.method==='flat_rate_estimate'?'≈ ':''}${brief(cost,pl&&currency==='PLN'?'zł':currency)}`;
         let tone=ready&&(number(energy)!==null||number(cost)!==null)?'ok':'idle';
-        primary.title=`${periodText}: ${format(energy,'kWh')} · ${format(cost,currency)}`;status.hidden=true;
+        let tooltip=`${periodText}: ${format(energy,'kWh')} · ${format(cost,currency)}`;
         // When the own reading has no total, show today's HA Tools Email energy, as the button does.
         const index=smartEnergyEntitiesV44(this._hass),line=number(energy)===null&&index?.any?smartEntitySummaryV44(this._hass,index):null;
         this._tileEntityKeyV44=line?this._entityStateKeyV44(index):undefined;
-        if(line&&line.state!=='idle'&&line.kwhText){lead=line.kwhText;rest=line.costText;tone=line.state;primary.title=`${this._t('Today')}: ${[line.value,line.secondary].filter(Boolean).join(' · ')} · HA Tools Email`;}
-        // A narrow tile keeps only the kWh part; the cost sits in its own span so the text stays whole.
-        primary.replaceChildren(lead);if(rest){const tail=document.createElement('span');tail.dataset.smartRest='';tail.textContent=` · ${rest}`;primary.append(tail);}
-        section.dataset.smartState=tone;
+        if(line&&line.state!=='idle'&&line.kwhText){lead=line.kwhText;rest=line.costText;tone=line.state;tooltip=`${this._t('Today')}: ${[line.value,line.secondary].filter(Boolean).join(' · ')} · HA Tools Email`;}
+        // A narrow tile keeps only the kWh part; the cost is a separate part, so the text is never cut.
+        this._ownSummaryV44={value:rest?`${lead} · ${rest}`:lead,secondary:'',state:tone,tooltip};
+        container.replaceChildren();this._syncVariantChrome();this._renderButtonV44();return;
       }
       else{
         // 4.4.0: without its own total the compact headline shows today's HA Tools Email values, labelled as today.
@@ -10837,8 +10841,8 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
         const list=document.createElement('ul');list.setAttribute('aria-label',t('Largest measured changes','Największe zmierzone zmiany'));
         for(const row of changes.sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta)||a.name.localeCompare(b.name)).slice(0,3)){const li=document.createElement('li');li.dataset.smartChange='';const name=document.createElement('span');name.textContent=row.name;name.title=row.name;const value=document.createElement('span');value.textContent=`${this._formatReportChange(row.delta)} kWh`;li.append(name,value);list.append(li);}section.append(list);
       }
-      const open=document.createElement('button');open.type='button';open.className='action';open.dataset.smartOpen='';open.textContent=t('Open report','Otwórz raport');open.addEventListener('click',()=>this._openReportV53(open));if(this._config.variant==='tile'){open.setAttribute('aria-label',open.textContent);open.setAttribute('aria-description',primary.title);open.title=primary.title;open.textContent='';}section.append(open);
-      // 4.4.0 options on the tile and compact surfaces; defaults add no attributes.
+      const open=document.createElement('button');open.type='button';open.className='action';open.dataset.smartOpen='';open.textContent=t('Open report','Otwórz raport');open.addEventListener('click',()=>this._openReportV53(open));section.append(open);
+      // 4.4.0 options on the compact surface; defaults add no attributes.
       const layout=this._layoutV44||{},hide=[layout.show_icon===false&&'icon',layout.show_name===false&&'name',layout.show_state===false&&'state'].filter(Boolean).join(' ');
       if(hide)section.dataset.smartHide=hide;if(layout.accent==='theme')section.dataset.smartAccent='theme';
       container.replaceChildren(section);if(focused)open.focus({preventScroll:true});this._syncVariantChrome();

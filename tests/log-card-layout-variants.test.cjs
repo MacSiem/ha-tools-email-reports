@@ -734,7 +734,12 @@ test('household: small card and window make no WebSocket or service call and sho
     const card = mount(window, { variant, title: 'System logs' }, hass);
     await settle();
     const label = `${source} ${variant} entities=${withEntities}`;
-    assert.equal(card.shadowRoot.querySelector('[data-hat-action], .hat-l-actions, button'), null, `${label}: no quick action, no empty action row`);
+    assert.equal(card.shadowRoot.querySelector('[data-hat-action], button'), null, `${label}: no quick action`);
+    // 4.10.3 (card layout 1.0.4): Compact keeps the height of the administrator's card; the
+    // action row stays as an empty, hidden placeholder. Button and Tile have no action row.
+    const row = card.shadowRoot.querySelector('.hat-l-actions');
+    if (variant === 'compact') { assert.ok(row?.matches('[data-hat-reserved][aria-hidden="true"]'), `${label}: reserved action row`); assert.equal(row.children.length, 0); }
+    else assert.equal(row, null, `${label}: no action row`);
     const dialog = await openDialog(window, card);
     const inner = dialog.card;
     await settle();

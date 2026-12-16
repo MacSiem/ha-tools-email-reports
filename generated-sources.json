@@ -8,8 +8,8 @@
   "ha-log-email.js": {
     "owner": "MacSiem/ha-tools-email-reports",
     "path": "ha-log-email.js",
-    "version": "4.10.2",
-    "sha256": "f303a5e36841c0a84c43020c5d996f18f2ce62e8fd0319daf5e17361dffb0904",
+    "version": "4.10.3",
+    "sha256": "f01bd47014cfa20693b76a9dced4285e794905a3ccba8beadff5188310c64023",
     "sharedEmailHistory": {
       "path": "shared/ha-tools-email-history.js",
       "sha256": "dcb4913c72b86ea9a4b5bb73159cbae75154a5e67987c159582f2b3e83f7eab5",

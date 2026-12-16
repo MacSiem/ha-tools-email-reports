@@ -21,13 +21,13 @@ Part of the [HA Tools](https://github.com/MacSiem) ecosystem.
 
 | Card | Version | Requires | Primary home |
 |---|---|---|---|
-| `ha-log-email` — Log Email | 4.10.2 | [HA Tools Email](https://github.com/MacSiem/ha-tools-email-integration) to send mail: 2.2.0+ for server schedules, 2.3.0+ for preview and manual sends | this repository |
-| `ha-smart-reports` — Smart Reports | 4.4.1 | Nothing extra for Recorder reports (no SMTP); optional Calendar and shared tariffs need HA Tools Email 2.4.2+ | [Smart Reports](https://github.com/MacSiem/ha-smart-reports) |
+| `ha-log-email` — Log Email | 4.10.3 | [HA Tools Email](https://github.com/MacSiem/ha-tools-email-integration) to send mail: 2.2.0+ for server schedules, 2.3.0+ for preview and manual sends | this repository |
+| `ha-smart-reports` — Smart Reports | 4.4.2 | Nothing extra for Recorder reports (no SMTP); optional Calendar and shared tariffs need HA Tools Email 2.4.2+ | [Smart Reports](https://github.com/MacSiem/ha-smart-reports) |
 | `ha-energy-email` — compatibility wrapper | 4.9.7 (unchanged) | [Energy Optimizer](https://github.com/MacSiem/ha-energy-optimizer), which provides the actual card | [Energy Optimizer](https://github.com/MacSiem/ha-energy-optimizer) |
 
 The whole bundle needs Home Assistant 2024.5.0 or newer (see [Compatibility](#compatibility)).
 
-The Smart Reports card in this bundle is the standalone Smart Reports 4.4.1
+The Smart Reports card in this bundle is the standalone Smart Reports 4.4.2
 release: the vendored `ha-smart-reports.js` is byte-identical to it, and the bundle
 holds that file without its inline copy of the shared card layout module, which the
 bundle carries once for all cards. The [standalone repository](https://github.com/MacSiem/ha-smart-reports)
@@ -264,7 +264,13 @@ show_header: false
 
 The small sizes show **Logs**, the errors of the last 24 hours, the warnings
 and the time of the next log report. The state colour is red for errors or a
-report delivery problem and amber for warnings. With HA Tools Email 2.5.0 or
+report delivery problem and amber for warnings; since 4.10.3 the whole card
+background of Button, Tile and Compact (and `appearance: flat`) is lightly
+tinted in that colour, mixed from the theme's `--warning-color` and
+`--error-color` so the text stays readable in light and dark themes. Themes can
+set `--ha-tools-warn-tint` and `--ha-tools-error-tint` to choose the tint. A
+household member's Compact card keeps the same height as the administrator's,
+with an empty space where **Send now** would be. With HA Tools Email 2.5.0 or
 later the numbers come from its entities (`log_errors_24h`,
 `log_warnings_24h`, `reports_problem`, `smtp_configured`, `last_sent`), so
 household members see them too and the card sends no administrator request.
@@ -283,6 +289,14 @@ pick the log schedule when there are several, and sends that schedule now.
 Below 240 px wide (half-width on a phone) the button and tile show only the
 main value, like bubble buttons; the full-width pill and compact card show the
 action.
+
+If an entity named in the card (`tap_entity`, or `entity` of a more-info tap,
+hold or double tap) no longer exists, for example after a rename, the card
+names it: above the full card, as the line of a Compact card, and as
+**Entity not found** on Button and Tile (the full text is in the tooltip).
+Administrators are asked to edit the card and pick an existing entity;
+household members to ask an administrator. Polish dashboards show the same in
+Polish.
 
 The visual editor uses Home Assistant's form: size, title, recipient, tabs,
 appearance and interactions. Clearing the size restores the earlier layout.

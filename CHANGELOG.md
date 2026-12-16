@@ -1,5 +1,14 @@
 # Changelog — HA Tools — Email & Reports
 
+## 4.10.3 (Unreleased)
+
+- Small Log Email cards in a warning or error state get a light background tint in the state colour (amber or red), not only a coloured icon. It covers Button, Tile and Compact and also `appearance: flat`; the tint is mixed from the theme's `--warning-color` and `--error-color` so the text keeps readable contrast in light and dark themes, and themes can override it with `--ha-tools-warn-tint` and `--ha-tools-error-tint`. This comes from the shared HA Tools card layout 1.0.4.
+- Compact keeps one height for every user and width: a household member's Compact Log Email card, which has no **Send now**, keeps an empty space where the button would be. Long text on Compact shows its full wording in a tooltip.
+- When an entity named in the card (`tap_entity`, or the `entity` of a more-info tap, hold or double tap) no longer exists, for example after a rename, the card names it and says what to do: administrators edit the card and pick an existing entity, household members ask an administrator. The full card shows it above the card, Compact as its line, Button and Tile as **Entity not found** with the full text in the tooltip, in English and Polish.
+- The Log Email file is 15.8 kB smaller: style rules for elements the card never shows were removed. Nothing else changes on screen.
+- Bundle Smart Reports card 4.4.2, byte-identical to the standalone Smart Reports 4.4.2: the same background tint for warnings and errors (the card no longer adds its own), and a missing or renamed entity named on the card with what to do. See the Smart Reports changelog for details.
+- The bundle carries the shared HA Tools card layout 1.0.4 once for both cards.
+
 ## 4.10.2 (2026-12-07)
 
 - Log Email shows its title once in the window that opens from Button, Tile and Compact. The window is titled with the card's `name`, then its `title`, then **Logs**, and the full card inside it leaves out its own icon and title; the 24-hour line, the badge and the tabs stay. The new `show_title: false` option does the same on a full card.

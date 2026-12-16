@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT
- * HA Tools Email Reports bundle v4.10.2
+ * HA Tools Email Reports bundle v4.10.3
  * ha-energy-email.js — MacSiem/ha-tools-email-reports/ha-energy-email.js v4.9.7 sha256:b25e0909df650a0e6da7b88072767027234e1c31696c609b0352a020a7188aa7
- * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.10.2 sha256:f303a5e36841c0a84c43020c5d996f18f2ce62e8fd0319daf5e17361dffb0904
+ * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.10.3 sha256:f01bd47014cfa20693b76a9dced4285e794905a3ccba8beadff5188310c64023
  * ha-smart-reports.js — MacSiem/ha-smart-reports/ha-smart-reports.js v4.4.2 sha256:5c5d8a4c73047f9c1f9ad9feaf2b182e2be7a90b4cd79f6aa51504fd5b64749c
  */
 (function() {
@@ -888,7 +888,7 @@ if (!window.customCards.some(c => c && c.type === TAG)) {
 }
 
 })();
-/* HA Tools split — ha-log-email v4.10.2 — single-tool standalone repo */
+/* HA Tools split — ha-log-email v4.10.3 — single-tool standalone repo */
 (function() {
 'use strict';
 
@@ -1958,7 +1958,7 @@ const LOG_EMAIL_SUPPORT_KEY = 'ha-log-email-support-dismissed';
 const logEmailSupportDismissed = () => { try { return localStorage.getItem(LOG_EMAIL_SUPPORT_KEY) === '1'; } catch (_) { return false; } };
 
 /**
- * HA Log Email Card v4.10.2
+ * HA Log Email Card v4.10.3
  * Send periodic email summaries of HA errors and warnings.
  * Part of HA Tools Panel - Smart Reports
  * Author: Jeff (AI) for MacSiem
@@ -4501,7 +4501,7 @@ ${headerTitle}
 LOG_LAYOUT_API.registerCardOnce(window, 'ha-log-email', HALogEmail, { type: 'ha-log-email', name: 'Log Email Summary', description: 'Email digest of HA errors and warnings', preview: false });
 
 window.customElements.whenDefined('ha-log-email').then(() => {
-  console.log('[ha-log-email] v4.10.2 registered');
+  console.log('[ha-log-email] v4.10.3 registered');
 });
 
 // Visual editor: Home Assistant's own form with the shared layout schema
@@ -11431,6 +11431,6 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
 })();
 })();
 
-console.info('%c HA Tools — Email & Reports %c v4.10.2 — Log Email + Smart Reports (+ Energy Email compatibility)',
+console.info('%c HA Tools — Email & Reports %c v4.10.3 — Log Email + Smart Reports (+ Energy Email compatibility)',
   'background:#3b82f6;color:#fff;font-weight:bold;padding:2px 6px;border-radius:4px 0 0 4px;',
   'background:#e0f2fe;color:#1e40af;font-weight:bold;padding:2px 6px;border-radius:0 4px 4px 0;');

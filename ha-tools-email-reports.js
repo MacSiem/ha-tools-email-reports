@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT
  * HA Tools Email Reports bundle v4.10.3
  * ha-energy-email.js — MacSiem/ha-tools-email-reports/ha-energy-email.js v4.9.7 sha256:b25e0909df650a0e6da7b88072767027234e1c31696c609b0352a020a7188aa7
- * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.10.3 sha256:f01bd47014cfa20693b76a9dced4285e794905a3ccba8beadff5188310c64023
+ * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.10.3 sha256:57173c4b413a63d324dc84435589f29e9aff64bd63bbcb3346b97b0ed08640e2
  * ha-smart-reports.js — MacSiem/ha-smart-reports/ha-smart-reports.js v4.4.2 sha256:5c5d8a4c73047f9c1f9ad9feaf2b182e2be7a90b4cd79f6aa51504fd5b64749c
  */
 (function() {
@@ -3315,7 +3315,7 @@ class HALogEmail extends HTMLElement {
           '<span class="smtp-icon">\u2709\uFE0F</span>' +
           '<div>' +
             '<div class="smtp-title">' + (this._lang === 'pl' ? 'HA Tools Email dostępne' : 'HA Tools Email available') + '</div>' +
-            '<div class="smtp-sub">' + (this._lang === 'pl' ? 'Zmie\u0144 w <b><a href="/config/integrations/integration/ha_tools_email">Ustawienia \u2192 Urz\u0105dzenia i us\u0142ugi \u2192 HA Tools Email \u2192 Konfiguruj</a></b>' : 'Change in <b><a href="/config/integrations/integration/ha_tools_email">Settings \u2192 Devices &amp; services \u2192 HA Tools Email \u2192 Configure</a></b>') + '</div>' +
+            '<div class="smtp-sub">' + (this._lang === 'pl' ? 'Zmie\u0144 w <b><a href="/config/integrations/integration/ha_tools_email">Ustawienia \u2192 Urz\u0105dzenia oraz us\u0142ugi \u2192 HA Tools Email \u2192 Konfiguruj</a></b>' : 'Change in <b><a href="/config/integrations/integration/ha_tools_email">Settings \u2192 Devices &amp; services \u2192 HA Tools Email \u2192 Configure</a></b>') + '</div>' +
           '</div>' +
         '</div>' +
         '<div class="smtp-actions">' +
@@ -3331,7 +3331,7 @@ class HALogEmail extends HTMLElement {
         '<span class="smtp-icon">\u26A0\uFE0F</span>' +
         '<div class="smtp-info">' +
           '<div class="smtp-title">' + (this._lang === 'pl' ? 'Integracja HA Tools Email nie jest zainstalowana.' : 'The HA Tools Email integration is not installed.') + '</div>' +
-          '<div class="smtp-sub">' + (this._lang === 'pl' ? 'Zainstaluj ją z <a href="/hacs">HACS</a>, dodaj w <a href="/config/integrations">Urządzenia i usługi</a>, następnie ustaw SMTP w Konfiguruj.' : 'Install it from <a href="/hacs">HACS</a>, add it in <a href="/config/integrations">Devices &amp; services</a>, then set up SMTP in Configure.') + '</div>' +
+          '<div class="smtp-sub">' + (this._lang === 'pl' ? 'Zainstaluj ją z <a href="/hacs">HACS</a>, dodaj w <a href="/config/integrations">Urządzenia oraz usługi</a>, następnie ustaw SMTP w Konfiguruj.' : 'Install it from <a href="/hacs">HACS</a>, add it in <a href="/config/integrations">Devices &amp; services</a>, then set up SMTP in Configure.') + '</div>' +
         '</div>' +
       '</div>' +
     '</div>';

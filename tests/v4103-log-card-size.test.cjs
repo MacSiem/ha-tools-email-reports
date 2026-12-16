@@ -16,7 +16,17 @@ const { assertOnlyUnusedCssRemoved, cssRules } = require('./helpers/css-diff.cjs
 
 const ROOT = path.join(__dirname, '..');
 const BEFORE_COMMIT = 'b11a63e';
-const before = execFileSync('git', ['show', `${BEFORE_COMMIT}:ha-log-email.js`], { cwd: ROOT, encoding: 'utf8' });
+// The only reviewed text change since b11a63e: Home Assistant's Polish menu name
+// "Urządzenia oraz usługi" (was "Urządzenia i usługi"). It is applied to the before source
+// once per known spot, so every other byte of markup must still match.
+const MENU_RENAMES = [
+  ['Urz\\u0105dzenia i us\\u0142ugi \\u2192 HA Tools Email', 'Urz\\u0105dzenia oraz us\\u0142ugi \\u2192 HA Tools Email'],
+  ['dodaj w <a href="/config/integrations">Urządzenia i usługi</a>', 'dodaj w <a href="/config/integrations">Urządzenia oraz usługi</a>'],
+];
+const before = MENU_RENAMES.reduce((text, [from, to]) => {
+  assert.equal(text.split(from).length, 2, `one ${from} in ${BEFORE_COMMIT}`);
+  return text.replace(from, to);
+}, execFileSync('git', ['show', `${BEFORE_COMMIT}:ha-log-email.js`], { cwd: ROOT, encoding: 'utf8' }));
 const after = fs.readFileSync(path.join(ROOT, 'ha-log-email.js'), 'utf8');
 const FIXED = Date.parse('2026-12-16T10:30:00Z');
 const settle = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise(r => setTimeout(r, 0)); };

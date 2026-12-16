@@ -144,7 +144,7 @@ test('explicit IANA timezone can return to HA timezone and then choose another c
 test('disabled and unknown legacy IDs do not claim duplicate sending; unknown is never off or toggled', async t => {
   const f = await fixture(t, { states: { 'automation.ha_tools_log_email_daily': { state: 'unavailable' }, 'automation.ha_tools_log_email_weekly': { state: 'off' } } }); await f.open();
   assert.equal(f.root.querySelectorAll('.schedule-legacy-warning').length,0); assert.match(f.root.textContent, /automation\.ha_tools_log_email_daily/);
-  assert.match(f.root.textContent, /Unknown/); assert.equal(f.root.getElementById('btn-daily-toggle'), null);
+  assert.match(f.root.textContent, /No data/); assert.doesNotMatch(f.root.textContent, /Unknown/); assert.equal(f.root.getElementById('btn-daily-toggle'), null);
   f.click('btn-weekly-toggle'); await settle(); assert.deepEqual(f.services[0], ['automation', 'turn_on', { entity_id: 'automation.ha_tools_log_email_weekly' }, null, false]);
 });
 test('readonly preview is explicit and displays server period/source/retained limitations without SMTP/history writes', async t => {
@@ -272,7 +272,7 @@ test('server DST instants stay distinct in the selected display zone without sch
  await f.open();let cards=f.root.querySelectorAll('.server-schedules > .server-schedule-list > article.schedule-card');const labels=[...cards].map(card=>[...card.querySelectorAll('p')].find(p=>/Next fire from server/.test(p.textContent)).textContent);
  assert.match(labels[0],/02:30.*GMT\+2/);assert.match(labels[1],/02:30.*GMT\+1/);assert.match(labels[0],/2 hours ago/);assert.match(labels[1],/1 hour ago/);
  const reads=f.calls.length;f.hass.locale.time_format='12';f.card.hass=f.hass;
- cards=f.root.querySelectorAll('.server-schedules > .server-schedule-list > article.schedule-card');assert.match(cards[0].textContent,/02:30.*AM/i);assert.equal(f.calls.length,reads);
+ cards=f.root.querySelectorAll('.server-schedules > .server-schedule-list > article.schedule-card');assert.match(cards[0].textContent,/[^0-9]2:30.*AM/i);assert.doesNotMatch(cards[0].textContent,/02:30/);assert.equal(f.calls.length,reads);
  assert.equal(f.services.length,0);assert.equal(f.calls.filter(x=>/set_schedule|send_now/.test(x.type)).length,0);
 });
 

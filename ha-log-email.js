@@ -53,6 +53,8 @@ const _logEmailExcerpt = (text) => {
 // Localized presentation; raw values remain available to callers for details/export.
 function createFormatUi(language = 'en', timeZone = 'UTC', preferences = {}) {
   const hourCycle = preferences.hourCycle || 'h23';
+  // A 12-hour clock shows the hour like Home Assistant ("9:00 PM"); a 24-hour clock keeps two digits ("09:00").
+  const hour = hourCycle === 'h11' || hourCycle === 'h12' ? 'numeric' : '2-digit';
   const dateLanguage = preferences.dateLanguage || language;
   const stamp = value => typeof value === 'number' ? (Number.isFinite(value) ? value : NaN) : typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) ? Date.parse(value) : NaN;
   const localized = (value, options, locale = language) => {
@@ -60,9 +62,9 @@ function createFormatUi(language = 'en', timeZone = 'UTC', preferences = {}) {
     if (!Number.isFinite(time)) return null;
     try { return new Intl.DateTimeFormat(locale, {timeZone, ...options}).format(time); } catch (_) { return null; }
   };
-  const clock = (value, withOffset = false) => localized(value, {hour:'2-digit', minute:'2-digit', hourCycle, ...(withOffset ? {timeZoneName:'shortOffset'} : {})});
+  const clock = (value, withOffset = false) => localized(value, {hour, minute:'2-digit', hourCycle, ...(withOffset ? {timeZoneName:'shortOffset'} : {})});
   const date = (value, short = false) => localized(value, {day:'numeric', month:'short', ...(short ? {} : {year:'numeric'})}, dateLanguage);
-  const pointLabel = value => localized(value, {year:'numeric', month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', hourCycle, timeZoneName:'shortOffset'}, dateLanguage);
+  const pointLabel = value => localized(value, {year:'numeric', month:'short', day:'numeric', hour, minute:'2-digit', hourCycle, timeZoneName:'shortOffset'}, dateLanguage);
   const chartLabels = (values, resolution = 'hour') => {
     const showDate = resolution === 'day' || values.length > 1 && stamp(values.at(-1)) - stamp(values[0]) >= 86400000;
     const labels = values.map(value => resolution === 'day' ? date(value, true) : `${showDate ? date(value, true) + ' ' : ''}${clock(value)}`);
@@ -87,7 +89,7 @@ function createFormatUi(language = 'en', timeZone = 'UTC', preferences = {}) {
     if (!Number.isFinite(first) || !Number.isFinite(last) || last < first) return null;
     try {
       const day = new Intl.DateTimeFormat(dateLanguage, {timeZone, dateStyle:'medium'});
-      const clock = new Intl.DateTimeFormat(language, {timeZone, hour:'2-digit', minute:'2-digit', hourCycle});
+      const clock = new Intl.DateTimeFormat(language, {timeZone, hour, minute:'2-digit', hourCycle});
       return day.format(first) === day.format(last)
         ? `${day.format(first)} (${clock.format(first)}–${clock.format(last)})`
         : `${dateTime(from)} – ${dateTime(to)}`;
@@ -529,7 +531,7 @@ function createHaToolsMailPresentation({ escape = value => String(value), langua
     render(html, id, title) {
       const state = stateFor(id), themed = supportsTheme(html);
       if (!themed) state.theme = 'light';
-      const button = (group, value, label, disabled = false) => `<button type="button" data-mail-preview-${group}="${value}" aria-pressed="${state[group] === value}" ${disabled ? 'disabled' : ''} style="min-height:44px;min-width:44px;padding:8px 12px;font:inherit;cursor:pointer">${label}</button>`;
+      const button = (group, value, label, disabled = false) => `<button type="button" data-mail-preview-${group}="${value}" aria-pressed="${state[group] === value}" ${disabled ? 'disabled' : ''} style="min-height:44px;min-width:44px;padding:8px 12px;font:inherit;border:1px solid var(--divider-color,#888);border-radius:8px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#222);${disabled ? 'opacity:.5;cursor:not-allowed' : 'cursor:pointer'}">${label}</button>`;
       return `<div data-mail-presentation="${escape(id)}" style="min-width:0;max-width:100%">
         <div role="group" aria-label="${text('Rozmiar podglądu', 'Preview size')}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0"><span>${text('Rozmiar:', 'Size:')}</span>${button('device', 'phone', text('Telefon', 'Phone'))}${button('device', 'desktop', text('Komputer', 'Computer'))}</div>
         <div role="group" aria-label="${text('Motyw podglądu', 'Preview theme')}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0"><span>${text('Motyw:', 'Theme:')}</span>${button('theme', 'light', text('Jasny', 'Light'))}${button('theme', 'dark', text('Ciemny', 'Dark'), !themed)}</div>
@@ -704,8 +706,8 @@ function createHaToolsEmailHistory({ escape = value => String(value == null ? ''
       transport_outcome_unknown: 'Transport outcome unknown', send_failed: 'Send failed',
       cancelled_outcome_unknown: 'Cancelled; outcome unknown', outcome_unknown: 'Outcome unknown'
     };
-    const sourceLabels = pl ? { manual: 'Ręcznie', schedule: 'Harmonogram', unknown: 'Nieznane' } :
-      { manual: 'Manual', schedule: 'Scheduled', unknown: 'Unknown' };
+    const sourceLabels = pl ? { manual: 'Ręcznie', schedule: 'Harmonogram', unknown: 'Brak danych' } :
+      { manual: 'Manual', schedule: 'Scheduled', unknown: 'No data' };
     const kindLabels = pl ? { manual: 'Wiadomość', test: 'Test', log_digest: 'Raport dziennika', energy_report: 'Raport energii' } :
       { manual: 'Message', test: 'Test', log_digest: 'Log digest', energy_report: 'Energy report' };
     const cadenceLabels = pl ? { daily: 'Codziennie', weekly: 'Co tydzień', monthly: 'Co miesiąc' } :
@@ -741,7 +743,7 @@ function createHaToolsEmailHistory({ escape = value => String(value == null ? ''
   return controller;
 }
 // END vendored ha-tools-email-history factory
-// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.4 SHA256 c5ef920d7c00567abd9a1f1fc4d7cf210d700281a125f08badf63adf5e356319
+// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.4 SHA256 eaa3d374bd3d8ba44d6badd03dbf8c706b1e502c20209fd7f6fa7c5a8f5223eb
 // HA_CARD_LAYOUT_START
 // HA Tools card layout DB1 1.0.4 (ha-tools-shared shared/ha-tools-card-layout.js):
 // variants, sections grid, appearance, tap/hold/double actions, small-card
@@ -1356,7 +1358,7 @@ background:var(--hat-l-bg);border:var(--hat-l-border);border-radius:var(--hat-l-
     const line = showState && (s.value || s.secondary) ? `<span class="hat-l-line"${tip(s.value)}>${s.value ? `<span class="hat-l-value">${esc(s.value)}</span>` : ''}${s.secondary && variant !== 'compact' ? `<span class="hat-l-secondary">${esc(s.secondary)}</span>` : ''}</span>` : '';
     const main = `<div class="hat-l-main" role="button" tabindex="0" data-hat-open data-hat-name="${esc(dialogName)}" aria-label="${esc(spoken || name || icon)}">`
       + (showIcon ? `<span class="hat-l-icon" aria-hidden="true"><ha-icon icon="${esc(icon)}"></ha-icon></span>` : '')
-      + `<span class="hat-l-text">${showName && name ? `<span class="hat-l-name"${tip(name)}>${esc(name)}</span>` : ''}${line}</span></div>`;
+      + `<span class="hat-l-text">${showName && name ? `<span class="hat-l-name" title="${esc(name)}">${esc(name)}</span>` : ''}${line}</span></div>`;
     const summaryRow = variant === 'compact' && showState && s.secondary ? `<div class="hat-l-summary"${tip(s.secondary)}>${esc(s.secondary)}</div>` : '';
     const buttons = actions.length ? `<div class="hat-l-actions">${actions.map(a => `<button type="button" data-hat-action="${esc(a.id)}" aria-label="${esc(a.label)}"${variant === 'button' || compact ? ` title="${esc(a.label)}"` : ''}${a.disabled ? ' disabled' : ''}>${a.icon ? `<ha-icon icon="${esc(a.icon)}" aria-hidden="true"></ha-icon>` : ''}<span class="hat-l-action-label">${esc(a.label)}</span></button>`).join('')}</div>`
       : compact && Array.isArray(n.quick_actions) && n.quick_actions.length ? '<div class="hat-l-actions" data-hat-reserved aria-hidden="true"></div>' : '';
@@ -3403,7 +3405,7 @@ class HALogEmail extends HTMLElement {
       const id = 'automation.ha_tools_log_email_' + c, entity = this._hass?.states?.[id], value = entity?.state;
       const known = value === 'on' || value === 'off';
       return `<article class="schedule-card"><strong>${_esc(cadence(c))}</strong><p><code>${id}</code></p>
-        <p>${known ? (value === 'on' ? tr('Włączona', 'Enabled') : tr('Wyłączona', 'Disabled')) : tr('Nieznany stan', 'Unknown state')}</p>
+        <p>${known ? (value === 'on' ? tr('Włączona', 'Enabled') : tr('Wyłączona', 'Disabled')) : tr('Brak danych', 'No data')}</p>
         ${value === 'on' ? `<p class="schedule-legacy-warning">⚠ ${tr('Skonfigurowana starsza automatyzacja może wysyłać ten sam raport. Możliwe duplikaty po włączeniu obu torów. Sprawdź powyższe ID w HA.', 'A configured legacy automation may send the same report. Duplicate reports are possible if both paths are enabled. Inspect this ID in HA.')}</p>` :
           !entity ? `<p>${tr('Brak encji w odczycie; nie potwierdza to braku automatyzacji.', 'Entity absent from the read; this does not confirm that no automation exists.')}</p>` : ''}
         ${known ? `<button type="button" class="toggle-btn" id="btn-${c}-toggle" ${m.writing || this._legacyRequest || !this._emailAllowed() ? 'disabled' : ''}>${value === 'on' ? tr('Wyłącz starszą automatyzację', 'Disable legacy automation') : tr('Włącz starszą automatyzację', 'Enable legacy automation')}</button>` : ''}${this._renderLegacyResult(id)}</article>`;
@@ -3979,7 +3981,9 @@ max: 3</pre>
 .native-tabs select { width: 100%; }
 .log-filters, .history-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-block: 12px; }
 .log-filters label { display: grid; gap: 4px; min-width: 0; flex: 1 1 120px; }
-.card select, .card input[type="search"], .history-actions button { border: 1px solid var(--bento-border); border-radius: 8px; padding: 8px; background: var(--bento-card); color: var(--bento-text); max-width: 100%; }
+.card select, .card input[type="search"], .history-actions button, .card #btn-refresh-preview { border: 1px solid var(--bento-border); border-radius: 8px; padding: 8px; background: var(--bento-card); color: var(--bento-text); max-width: 100%; }
+.history-actions button, .card #btn-refresh-preview { padding: 8px 12px; font: inherit; cursor: pointer; }
+.history-actions button:disabled, .card #btn-refresh-preview:disabled { opacity: .5; cursor: not-allowed; }
 .retained-logs, .attempt-history, .browser-snapshots { overflow-wrap: anywhere; min-width: 0; }
 .retained-logs p, .attempt-history p, .browser-snapshots p { color: var(--bento-text-secondary); line-height: 1.6; }
 .history-records { width: 100%; border-collapse: collapse; table-layout: fixed; color: var(--bento-text); }
@@ -4016,7 +4020,7 @@ ${_LOG_RECORD_CSS}
   border: 1px solid var(--bento-border); border-radius: 8px; color: var(--bento-text); background: var(--bento-bg);
 }
 .server-schedules button { padding: 8px 12px; cursor: pointer; }
-.server-schedules button:disabled { cursor: default; color: var(--bento-text-secondary); }
+.server-schedules button:disabled { cursor: not-allowed; color: var(--bento-text-secondary); opacity: .5; }
 .server-schedules button:focus-visible, .server-schedules input:focus-visible, .server-schedules select:focus-visible { outline: 3px solid var(--log-email-link); outline-offset: 2px; }
 .server-schedule-fields label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .server-schedule-fields input:not([type="checkbox"]), .server-schedule-fields select { width: 100%; padding: 8px; }

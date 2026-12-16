@@ -9,6 +9,14 @@
 - Bundle Smart Reports card 4.4.2, byte-identical to the standalone Smart Reports 4.4.2: the same background tint for warnings and errors (the card no longer adds its own), and a missing or renamed entity named on the card with what to do. See the Smart Reports changelog for details.
 - The bundle carries the shared HA Tools card layout 1.0.4 once for both cards.
 
+**Fixed**
+
+- Log Email says **No data** (Polish: **Brak danych**) where the send history or an older schedule automation showed a raw "Unknown" / "Nieznane" or "Unknown state".
+- Times on a 12-hour clock show the hour like Home Assistant ("9:00 PM", not "09:00 PM"); 24-hour times stay "09:00".
+- **Refresh** in the e-mail preview and the **Phone / Desktop / Light / Dark** preview buttons use the card's button style instead of the browser's, and greyed schedule, history and preview buttons look unavailable.
+- A name that is cut off on a Button or Tile shows in full when you point at it. (The same change goes to the shared card layout module, ha-tools-shared 1.0.4.)
+- Bundle Smart Reports card 4.4.2 with its fixes: **No data** on Button and Tile, the 12-hour time, "Energy is not configured" with **Settings → Dashboards → Energy**, a not-installed HA Tools Email named as such with how to install it, and styled **Close** and household access buttons.
+
 ## 4.10.2 (2026-12-07)
 
 - Log Email shows its title once in the window that opens from Button, Tile and Compact. The window is titled with the card's `name`, then its `title`, then **Logs**, and the full card inside it leaves out its own icon and title; the 24-hour line, the badge and the tabs stay. The new `show_title: false` option does the same on a full card.

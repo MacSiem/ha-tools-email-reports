@@ -80,7 +80,10 @@ const small = card => card.shadowRoot.querySelector('.hat-l');
 // tests/fixtures/v4103-log-removed-css.json). Golden renders from earlier releases keep
 // their markup byte for byte; their style sheets may differ only by those rules.
 const REVIEWED_REMOVALS = new Set(JSON.parse(read('tests/fixtures/v4103-log-removed-css.json')).rules.map(r => `${r.at}|${r.selector}`));
+// 4.10.3 kit fixes change these reviewed style rules of earlier renders (tests/helpers/kit-fixes-4103.cjs).
+const { KIT_FIXES, KIT_RENDER_FIXES, applyFixes } = require('./helpers/kit-fixes-4103.cjs');
 function assertGolden(now, golden, label) {
+  golden = applyFixes(golden, [...KIT_FIXES, ...KIT_RENDER_FIXES]);
   if (now === golden) return;
   const { removed } = assertOnlyUnusedCssRemoved(golden, now, label);
   for (const r of removed) assert.ok(REVIEWED_REMOVALS.has(`${r.at}|${r.selector}`), `${label}: unreviewed removal ${r.at} ${r.selector}`);

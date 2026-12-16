@@ -23,9 +23,11 @@ const MENU_RENAMES = [
   ['Urz\\u0105dzenia i us\\u0142ugi \\u2192 HA Tools Email', 'Urz\\u0105dzenia oraz us\\u0142ugi \\u2192 HA Tools Email'],
   ['dodaj w <a href="/config/integrations">Urządzenia i usługi</a>', 'dodaj w <a href="/config/integrations">Urządzenia oraz usługi</a>'],
 ];
-const before = MENU_RENAMES.reduce((text, [from, to]) => {
+// The 4.10.3 kit fixes (tests/helpers/kit-fixes-4103.cjs) are applied the same way.
+const { KIT_FIXES, KIT_SOURCE_FIXES } = require('./helpers/kit-fixes-4103.cjs');
+const before = [...MENU_RENAMES, ...KIT_FIXES, ...KIT_SOURCE_FIXES].reduce((text, [from, to]) => {
   assert.equal(text.split(from).length, 2, `one ${from} in ${BEFORE_COMMIT}`);
-  return text.replace(from, to);
+  return text.replace(from, () => to);
 }, execFileSync('git', ['show', `${BEFORE_COMMIT}:ha-log-email.js`], { cwd: ROOT, encoding: 'utf8' }));
 const after = fs.readFileSync(path.join(ROOT, 'ha-log-email.js'), 'utf8');
 const FIXED = Date.parse('2026-12-16T10:30:00Z');

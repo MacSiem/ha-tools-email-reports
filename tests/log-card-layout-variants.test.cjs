@@ -10,6 +10,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { JSDOM } = require('jsdom');
 const installDialogHarness = require('./helpers/native-dialog.cjs');
+const { assertOnlyUnusedCssRemoved } = require('./helpers/css-diff.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const read = name => fs.readFileSync(path.join(ROOT, name), 'utf8');
@@ -75,6 +76,15 @@ function mount(window, config, hass) {
   return card;
 }
 const small = card => card.shadowRoot.querySelector('.hat-l');
+// 4.10.3 (V8) removed style rules that match no element (reviewed list in
+// tests/fixtures/v4103-log-removed-css.json). Golden renders from earlier releases keep
+// their markup byte for byte; their style sheets may differ only by those rules.
+const REVIEWED_REMOVALS = new Set(JSON.parse(read('tests/fixtures/v4103-log-removed-css.json')).rules.map(r => `${r.at}|${r.selector}`));
+function assertGolden(now, golden, label) {
+  if (now === golden) return;
+  const { removed } = assertOnlyUnusedCssRemoved(golden, now, label);
+  for (const r of removed) assert.ok(REVIEWED_REMOVALS.has(`${r.at}|${r.selector}`), `${label}: unreviewed removal ${r.at} ${r.selector}`);
+}
 const text = node => node?.textContent.replace(/\s+/g, ' ').trim();
 
 for (const source of SOURCES) {
@@ -119,7 +129,7 @@ test('legacy full card renders byte for byte like 4.9.7 without variant', async 
     const previous = execFileSync('git', ['show', 'cbadde8:ha-log-email.js'], { cwd: ROOT, encoding: 'utf8' });
     fs.writeFileSync(LEGACY_GOLDEN, await html(previous));
   }
-  assert.equal(await html(read('ha-log-email.js')), fs.readFileSync(LEGACY_GOLDEN, 'utf8'));
+  assertGolden(await html(read('ha-log-email.js')), fs.readFileSync(LEGACY_GOLDEN, 'utf8'), '4.9.7 golden');
 });
 
 // Golden render of 4.10.0 (da7ac7a) in Polish without HA Tools Email entities.
@@ -147,11 +157,11 @@ test('4.10.0 full card without entities stays byte for byte; with entities only 
   const golden = fs.readFileSync(GOLDEN_4100, 'utf8');
   for (const source of SOURCES) {
     const code = read(source);
-    assert.equal(await fullHtml(t, code), golden, `${source}: no entities`);
+    assertGolden(await fullHtml(t, code), golden, `${source}: no entities`);
     assert.doesNotMatch(golden, /data-log-window|Bieżący log HA/);
     const withEntities = await fullHtml(t, code, contractEntities({ errors: '972', warnings: '259' }));
     const [beforeNow, headerNow, afterNow] = headerParts(withEntities), [beforeOld, headerOld, afterOld] = headerParts(golden);
-    assert.equal(beforeNow, beforeOld, `${source}: styles and card start unchanged`);
+    assertGolden(beforeNow, beforeOld, `${source}: styles and card start unchanged`);
     assert.equal(afterNow, afterOld, `${source}: tabs and content unchanged`);
     assert.notEqual(headerNow, headerOld);
   }
@@ -591,7 +601,7 @@ test('no variant renders exactly like 4.10.1 (golden fixture), standalone and in
   assert.deepEqual(Object.keys(golden), Object.keys(GOLDEN_4101_CASES));
   for (const source of SOURCES) {
     const now = await goldenRender4101(t, read(source));
-    for (const name of Object.keys(GOLDEN_4101_CASES)) assert.equal(now[name], golden[name], `${source}: ${name}`);
+    for (const name of Object.keys(GOLDEN_4101_CASES)) assertGolden(now[name], golden[name], `${source}: ${name}`);
   }
 });
 

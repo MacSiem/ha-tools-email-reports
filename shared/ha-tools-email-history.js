@@ -116,8 +116,8 @@ export function createHaToolsEmailHistory({ escape = value => String(value == nu
       transport_outcome_unknown: 'Transport outcome unknown', send_failed: 'Send failed',
       cancelled_outcome_unknown: 'Cancelled; outcome unknown', outcome_unknown: 'Outcome unknown'
     };
-    const sourceLabels = pl ? { manual: 'Ręcznie', schedule: 'Harmonogram', unknown: 'Nieznane' } :
-      { manual: 'Manual', schedule: 'Scheduled', unknown: 'Unknown' };
+    const sourceLabels = pl ? { manual: 'Ręcznie', schedule: 'Harmonogram', unknown: 'Brak danych' } :
+      { manual: 'Manual', schedule: 'Scheduled', unknown: 'No data' };
     const kindLabels = pl ? { manual: 'Wiadomość', test: 'Test', log_digest: 'Raport dziennika', energy_report: 'Raport energii' } :
       { manual: 'Message', test: 'Test', log_digest: 'Log digest', energy_report: 'Energy report' };
     const cadenceLabels = pl ? { daily: 'Codziennie', weekly: 'Co tydzień', monthly: 'Co miesiąc' } :

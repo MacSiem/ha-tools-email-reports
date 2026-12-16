@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT
  * HA Tools Email Reports bundle v4.10.2
  * ha-energy-email.js — MacSiem/ha-tools-email-reports/ha-energy-email.js v4.9.7 sha256:b25e0909df650a0e6da7b88072767027234e1c31696c609b0352a020a7188aa7
- * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.10.2 sha256:6200b6a2662b2100220c332e90131f2997aaed43ce293f9e47016e7bb086ba46
+ * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.10.2 sha256:4a9ea4d4ebf5da38cca8465f6b27638c957d26c2fc3c68c9838d7f25794999ff
  * ha-smart-reports.js — MacSiem/ha-smart-reports/ha-smart-reports.js v4.4.2 sha256:5c5d8a4c73047f9c1f9ad9feaf2b182e2be7a90b4cd79f6aa51504fd5b64749c
  */
 (function() {
@@ -1653,6 +1653,30 @@ const LOG_LAYOUT = {
   summary: (hass, config) => logSummary(hass, config, null),
 };
 const LOG_SMALL_VARIANTS = ['button', 'tile', 'compact'];
+// 4.10.3: an entity named in the card's YAML (tap_entity, or the entity of a more-info
+// tap, hold or double tap) that no longer exists (renamed or removed) is named on the
+// card with what to do: administrators edit the card, household members ask an
+// administrator. Nothing is reported before Home Assistant has sent its states.
+const LOG_ENTITY_REF = /^[a-z0-9_]+\.[a-z0-9_]+$/;
+function logMissingEntities(config, hass) {
+  const states = hass?.states;
+  if (!states || typeof states !== 'object') return [];
+  let loaded = false; for (const _ in states) { loaded = true; break; }
+  if (!loaded) return [];
+  const refs = [], c = config || {};
+  const add = (key, id) => { id = typeof id === 'string' ? id.trim() : ''; if (LOG_ENTITY_REF.test(id) && !refs.some(ref => ref.id === id)) refs.push({ key, id }); };
+  add('tap_entity', c.tap_entity);
+  for (const key of ['tap_target', 'hold_action', 'double_tap_action']) if (c[key] && typeof c[key] === 'object' && !Array.isArray(c[key])) add(`${key}.entity`, c[key].entity);
+  return refs.filter(ref => !Object.prototype.hasOwnProperty.call(states, ref.id));
+}
+function logMissingText(missing, hass) {
+  const pl = logLanguage(hass) === 'pl', t = (en, polish) => pl ? polish : en;
+  const short = missing.length > 1 ? t('Entities not found', 'Nie znaleziono encji') : t('Entity not found', 'Nie znaleziono encji');
+  const help = hass?.user?.is_admin === true
+    ? t('Edit this card and choose an existing entity in the visual editor, or correct the entity id in YAML.', 'Edytuj tę kartę i wybierz istniejącą encję w edytorze wizualnym albo popraw identyfikator encji w YAML.')
+    : t('Ask an administrator to update this card.', 'Poproś administratora o aktualizację tej karty.');
+  return { short, long: `${short}: ${missing.map(ref => `${ref.id} (${ref.key})`).join(', ')}. ${t('It may have been renamed or removed.', 'Mogła zostać przemianowana lub usunięta.')} ${help}` };
+}
 const logLanguage = hass => /^pl(?:[-_]|$)/i.test(hass?.locale?.language || hass?.language || '') ? 'pl' : 'en';
 const logIsoTime = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value)) ? value : null;
 const logCount = state => {
@@ -2594,6 +2618,7 @@ class HALogEmail extends HTMLElement {
     else if (previousAdmin !== hass?.user?.is_admin) this._render();
     else if (this._activeTab === 'schedule') this._syncScheduleLive();
     if (hass) this._syncLogWindow();
+    this._syncMissingEntity();
     this._ensureInitialLogData();
   }
 
@@ -2814,7 +2839,16 @@ class HALogEmail extends HTMLElement {
       this._renderedMode = 'small'; this._lastSmallHtml = null;
     }
     const host = root.querySelector('[data-log-small]');
-    const summary = logSummary(this._hass, this._config, this._smallSnapshot());
+    let summary = logSummary(this._hass, this._config, this._smallSnapshot());
+    // 4.10.3: a missing entity turns the line into a warning; Compact shows the whole text
+    // (one line, full text in its title), Button and Tile a short line, and every size
+    // keeps the full text in the tooltip and the spoken label. The value stays.
+    const missing = logMissingEntities(this._raw, this._hass);
+    if (missing.length) {
+      const notice = logMissingText(missing, this._hass);
+      summary = { ...summary, secondary: this._layout?.variant === 'compact' ? notice.long : notice.short, state: 'warn',
+        tooltip: [notice.long, summary.tooltip].filter(Boolean).join(' · ') };
+    }
     const html = LOG_LAYOUT_API.renderSummary(this._layout, summary, _esc);
     if (html !== this._lastSmallHtml) {
       const active = root.activeElement, focusAction = active?.dataset?.hatAction, focusOpen = active?.hasAttribute?.('data-hat-open');
@@ -3786,6 +3820,28 @@ class HALogEmail extends HTMLElement {
   }
 
   _render() {
+    this._renderBody();
+    this._syncMissingEntity();
+  }
+
+  // 4.10.3: full card (administrator and household notice): one line above the card,
+  // kept across the card's own redraws. Small sizes carry it in their summary.
+  _syncMissingEntity() {
+    const root = this.shadowRoot;
+    if (!root) return;
+    const missing = this._isSmall() ? [] : logMissingEntities(this._raw, this._hass);
+    let note = [...root.children].find(node => node.hasAttribute('data-log-missing-entity'));
+    if (!missing.length) { note?.remove(); return; }
+    if (!note) {
+      note = document.createElement('div'); note.dataset.logMissingEntity = ''; note.setAttribute('role', 'status');
+      note.style.cssText = 'margin:0 0 8px;padding:8px 12px;border-inline-start:4px solid var(--warning-color,#b45309);border-radius:8px;background:var(--secondary-background-color,#f3f4f6);color:var(--primary-text-color,#111827);font-size:14px;line-height:20px;overflow-wrap:break-word';
+    }
+    if (root.firstChild !== note) root.prepend(note);
+    const text = logMissingText(missing, this._hass).long;
+    if (note.textContent !== text) note.textContent = text;
+  }
+
+  _renderBody() {
     if (this._isSmall()) { this._renderSmall(); return; }
     if (this._renderedMode === 'small') { this._unbindSmall?.(); this._unbindSmall = null; this._lastSmallHtml = null; this._sendConfirm = null; }
     this._renderedMode = 'full';

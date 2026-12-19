@@ -1,0 +1,82 @@
+[
+ [
+  "const OWN_SUPPORT_FOOTER = `<div class=\"donate-section\" data-source=\"own-card\" style=\"margin:8px 0 0;padding:4px 0;background:none;border:0;box-shadow:none;min-height:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-direction:row;justify-content:flex-start;text-align:left\"><a href=\"https://buymeacoffee.com/macsiem\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"font-size:11px;color:var(--secondary-text-color,#64748b);font-weight:400;text-decoration:underline\">Optional support for HA Tools</a><button type=\"button\" class=\"support-dismiss\" aria-label=\"Dismiss support link\" style=\"margin-left:auto;padding:2px 6px;min-height:0;line-height:1;border:0;background:none;color:var(--secondary-text-color,#64748b);cursor:pointer\">×</button></div>`;",
+  "const OWN_SUPPORT_FOOTER = `<div class=\"donate-section\" data-source=\"own-card\" style=\"margin:8px 0 0;padding:4px 0;background:none;border:0;box-shadow:none;min-height:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-direction:row;justify-content:flex-start;text-align:left\"><a href=\"https://buymeacoffee.com/macsiem\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"font-size:11px;color:var(--secondary-text-color,#64748b);font-weight:400;text-decoration:underline\">__SUPPORT_TEXT__</a><button type=\"button\" class=\"support-dismiss\" aria-label=\"__SUPPORT_DISMISS__\" style=\"margin-left:auto;padding:2px 6px;min-height:0;line-height:1;border:0;background:none;color:var(--secondary-text-color,#64748b);cursor:pointer\">×</button></div>`;\n// 4.10.3: the support link speaks the card's language (Polish view: \"Dobrowolne wsparcie HA Tools\").\nconst ownSupportFooter = pl => OWN_SUPPORT_FOOTER.replace('__SUPPORT_TEXT__', pl ? 'Dobrowolne wsparcie HA Tools' : 'Optional support for HA Tools')\n  .replace('__SUPPORT_DISMISS__', pl ? 'Ukryj link wsparcia' : 'Dismiss support link');"
+ ],
+ [
+  "    if (!row.enabled) return pl ? 'Wyłączony — brak następnego terminu' : 'Disabled — no next fire';",
+  "    if (!row.enabled) return pl ? 'Wyłączony — bez terminu wysyłki' : 'Disabled — not scheduled';"
+ ],
+ [
+  "      <label for=\"schedule-timezone\">${tr('Strefa IANA (puste: strefa HA)', 'IANA timezone (blank: HA timezone)')}<input id=\"schedule-timezone\" type=\"text\" maxlength=\"128\" value=\"${_esc(d.timezone)}\" placeholder=\"Europe/Warsaw\" ${busy ? 'disabled' : ''}></label>",
+  "      <label for=\"schedule-timezone\">${tr('Strefa czasowa (puste: jak w Home Assistant)', 'Time zone (blank: as in Home Assistant)')}<input id=\"schedule-timezone\" type=\"text\" maxlength=\"128\" value=\"${_esc(d.timezone)}\" placeholder=\"Europe/Warsaw\" ${busy ? 'disabled' : ''}></label>"
+ ],
+ [
+  "      <p>${tr('Godzina dotyczy strefy IANA. Brak zapisanej strefy podąża za strefą Home Assistant. Luka DST: nieistniejąca godzina przesuwa się do przodu o zmianę offsetu. Powtórzona godzina: pierwszy (wcześniejszy) termin, jeden raz. Dzień 29–31 w krótszym miesiącu: ostatni dzień.', 'Wall time uses an IANA timezone. A missing stored timezone follows Home Assistant. DST gap: nonexistent wall time shifts forward by the offset change. Repeated time: the first (earlier) occurrence, once. Day 29–31 in a shorter month: the last day.')}</p>",
+  "      <p>${tr('Godzina wysyłki dotyczy strefy czasowej Home Assistant, chyba że harmonogram ma własną. Przy zmianie czasu godzina, której nie ma, przesuwa się o godzinę do przodu, a powtórzona wysyła raz. Dzień 29–31 w krótszym miesiącu oznacza ostatni dzień miesiąca.', 'The send time uses the Home Assistant time zone unless the schedule has its own. When clocks change, a time that does not exist moves one hour forward, and a repeated time sends once. Day 29–31 in a shorter month means the last day of the month.')}</p>"
+ ],
+ [
+  "        <p>ID: <code>${_esc(row.id)}</code></p><p>${row.enabled ? tr('Włączony', 'Enabled') : tr('Wyłączony', 'Disabled')}</p>\n        <p>${tr('Strefa', 'Timezone')}: ${_esc(row.timezone || tr('Podąża za HA', 'Follows HA'))}; ${tr('efektywna', 'effective')}: ${_esc(row.effective_timezone || tr('Brak danych', 'No data'))}</p>",
+  "        <p>${row.enabled ? tr('Włączony', 'Enabled') : tr('Wyłączony', 'Disabled')}</p>\n        <p>${tr('Strefa czasowa', 'Time zone')}: ${_esc(row.effective_timezone || row.timezone || tr('Brak danych', 'No data'))}${row.timezone ? '' : ` (${_esc(tr('jak w Home Assistant', 'as in Home Assistant'))})`}</p>"
+ ],
+ [
+  "        <p>${tr('Następny termin z serwera', 'Next fire from server')}: ${(markup => `<span data-schedule-next-fire=\"${i}\" data-markup=\"${_esc(markup)}\">${markup}</span>`)(this._nextFireMarkup(row))}</p>",
+  "        <p>${tr('Następna wysyłka', 'Next send')}: ${(markup => `<span data-schedule-next-fire=\"${i}\" data-markup=\"${_esc(markup)}\">${markup}</span>`)(this._nextFireMarkup(row))}</p>"
+ ],
+ [
+  "          <p>${tr('Surowy termin z serwera', 'Raw server instant')}: ${_esc(row.next_fire || tr('Brak danych', 'No data'))}</p>",
+  "          <p>ID: <code>${_esc(row.id)}</code></p>\n          <p>${tr('Dokładny czas z serwera (UTC)', 'Exact server time (UTC)')}: ${_esc(row.next_fire || tr('Brak danych', 'No data'))}</p>"
+ ],
+ [
+  "    else if (this._activeTab === 'history') statusLabel = this._lang === 'pl' ? 'Historia prób SMTP' : 'SMTP attempt history';",
+  "    else if (this._activeTab === 'history') statusLabel = this._lang === 'pl' ? 'Historia wysyłek' : 'Send history';"
+ ],
+ [
+  "          ${this._lang === 'pl' ? 'ℹ️ Wysyła email bezpośrednio przez ha_tools_email (centralna konfiguracja). Nie wymaga osobnych automatyzacji.' : 'ℹ️ Sends email directly via ha_tools_email (central config). No separate automations required.'}",
+  "          ${this._lang === 'pl' ? 'ℹ️ Wysyła e-mail przez integrację HA Tools Email z jej ustawieniami poczty. Nie wymaga osobnych automatyzacji.' : 'ℹ️ Sends the e-mail through the HA Tools Email integration with its mail settings. No separate automations required.'}"
+ ],
+ [
+  "                ${[30,60,120,300].map(s => `<option value=\"${s}\" ${this._pollingIntervalSec === s ? 'selected' : ''}>${s < 60 ? s + 's' : (s/60) + 'min'}</option>`).join('')}",
+  "                ${[30,60,120,300].map(s => `<option value=\"${s}\" ${this._pollingIntervalSec === s ? 'selected' : ''}>${s < 60 ? s + ' s' : (s/60) + ' min'}</option>`).join('')}"
+ ],
+ [
+  "            ${this._lang === 'pl' ? 'Polling wysyła persistent_notification w HA przy wykryciu nowego ERROR. Alternatywnie użyj automatyzacji:' : 'Polling sends a persistent_notification in HA when a new ERROR is detected. Alternatively, use an automation:'}",
+  "            ${this._lang === 'pl' ? 'Gdy ta karta jest otwarta, sprawdza dziennik i przy nowym błędzie pokazuje powiadomienie w Home Assistant. Możesz też użyć automatyzacji:' : 'While this card is open, it checks the log and shows a Home Assistant notification for each new error. You can also use an automation:'}"
+ ],
+ [
+  "            ${this._lang === 'pl' ? 'Skopiuj poniższą automatyzację do <code>automations.yaml</code> aby otrzymywać natychmiastowy email/powiadomienie przy każdym nowym ERROR w system_log.' : 'Copy the automation below into <code>automations.yaml</code> to receive an instant email/notification for every new ERROR in system_log.'}",
+  "            ${this._lang === 'pl' ? 'Skopiuj poniższą automatyzację do <code>automations.yaml</code> aby otrzymywać powiadomienie przy każdym nowym błędzie w dzienniku Home Assistant.' : 'Copy the automation below into <code>automations.yaml</code> to get a notification for every new error in the Home Assistant log.'}"
+ ],
+ [
+  "        ${this._hass?.user?.is_admin && this._config?.show_support !== false && !logEmailSupportDismissed() ? OWN_SUPPORT_FOOTER : ''}",
+  "        ${this._hass?.user?.is_admin && this._config?.show_support !== false && !logEmailSupportDismissed() ? ownSupportFooter(this._lang === 'pl') : ''}"
+ ],
+ [
+  "    const severities = [...new Set(['ERROR', 'CRITICAL', 'WARNING', ...model.severities, this._logFilters.severity])].filter(value => value !== 'all');",
+  "    const severities = [...new Set(['ERROR', 'CRITICAL', 'WARNING', ...model.severities, this._logFilters.severity])].filter(value => value !== 'all');\n    // 4.10.3: levels read as words (\"Błąd\", \"Error\"), not Home Assistant's raw ERROR / WARNING keys.\n    const levelWords = { ERROR: ['Error', 'Błąd'], CRITICAL: ['Critical', 'Krytyczny'], WARNING: ['Warning', 'Ostrzeżenie'], INFO: ['Info', 'Informacja'], DEBUG: ['Debug', 'Debugowanie'], FATAL: ['Fatal', 'Krytyczny'], NOTSET: ['Not set', 'Nieustawiony'] };\n    const levelLabel = value => { const words = levelWords[String(value || '').toUpperCase()]; return words ? words[pl ? 1 : 0] : String(value ?? (pl ? 'Brak danych' : 'No data')); };\n    // Readable source and period instead of the WebSocket command and the filter key.\n    const periodWord = value => ({ '24h': '24 h', '7d': pl ? '7 dni' : '7 days', '30d': pl ? '30 dni' : '30 days' })[value] || value;\n    const sourceLabel = value => /unavailable/.test(String(value)) ? (pl ? 'Dziennik Home Assistant (niedostępny)' : 'Home Assistant log (unavailable)')\n      : /^sensor\\./.test(String(value)) ? (pl ? 'Liczniki HA Tools Email' : 'HA Tools Email counters') : (pl ? 'Dziennik Home Assistant' : 'Home Assistant log');"
+ ],
+ [
+  "      key === 'period' ? periods.find(([value]) => value === this._logFilters.period)?.[1] : this._logFilters[key];",
+  "      key === 'period' ? periods.find(([value]) => value === this._logFilters.period)?.[1] : key === 'severity' ? levelLabel(this._logFilters[key]) : this._logFilters[key];"
+ ],
+ [
+  "        ${select('severity', pl ? 'Poziom' : 'Severity', [['all', pl ? 'Wszystkie' : 'All'], ...severities.map(value => [value, value])])}",
+  "        ${select('severity', pl ? 'Poziom' : 'Severity', [['all', pl ? 'Wszystkie' : 'All'], ...severities.map(value => [value, levelLabel(value)])])}"
+ ],
+ [
+  "        ${model.rows.map(row => `<tr role=\"row\" data-log-identity=\"${_esc(row.identity)}\">${[row.level, row.domain, row.when ? rangeDate(Date.parse(row.when)) : '—', row.message, row.count ?? '—'].map((value, i) => `<td role=\"cell\" data-label=\"${labels[i]}\">${i === 3 && String(value ?? '').length > 320 ? `<span data-log-excerpt>${_esc(_logDigestExcerptP2(value))}</span><details data-log-disclosure-key=\"log-message-${_esc(row.identity)}\"><summary>${pl ? 'Pełne zachowane szczegóły' : 'Full retained details'}</summary><pre style=\"white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;user-select:text;-webkit-user-select:text\">${_esc(value)}</pre></details>` : _esc(value)}${i === 2 && row.when ? `<details data-log-disclosure-key=\"log-time-${_esc(row.identity)}\"><summary>${pl ? 'Surowy czas' : 'Raw time'}</summary><p>${_esc(row.when)}</p></details>` : ''}</td>`).join('')}</tr>`).join('')}",
+  "        ${model.rows.map(row => `<tr role=\"row\" data-log-identity=\"${_esc(row.identity)}\">${[levelLabel(row.level), row.domain, row.when ? rangeDate(Date.parse(row.when)) : '—', row.message, row.count ?? '—'].map((value, i) => `<td role=\"cell\" data-label=\"${labels[i]}\">${i === 3 && String(value ?? '').length > 320 ? `<span data-log-excerpt>${_esc(_logDigestExcerptP2(value))}</span><details data-log-disclosure-key=\"log-message-${_esc(row.identity)}\"><summary>${pl ? 'Pełne zachowane szczegóły' : 'Full retained details'}</summary><pre style=\"white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;user-select:text;-webkit-user-select:text\">${_esc(value)}</pre></details>` : _esc(value)}${i === 2 && row.when ? `<details data-log-disclosure-key=\"log-time-${_esc(row.identity)}\"><summary>${pl ? 'Surowy czas' : 'Raw time'}</summary><p>${_esc(row.when)}</p></details>` : ''}</td>`).join('')}</tr>`).join('')}"
+ ],
+ [
+  "      <p data-log-source-summary>${pl ? 'Źródło' : 'Source'}: ${_esc(model.source)} · ${pl ? 'Wybrany okres' : 'Selected period'}: ${_esc(model.period)} · ${pl ? 'Zaobserwowany zakres' : 'Observed retained range'}: ${_esc(rangeDate(model.first))} — ${_esc(rangeDate(model.last))} · ${pl ? 'Pokazano / limit' : 'Shown / cap'}: ${model.unique} / ${model.cap} · ${pl ? 'Strefa widoku' : 'Display timezone'}: ${_esc(format.timeZone)} · ${model.unavailable ? (pl ? 'Dane niedostępne' : 'Data unavailable') : model.partial ? (pl ? 'Bieżący odczyt sensora; brak pokrycia historii' : 'Current sensor snapshot; historical coverage unavailable') : (pl ? 'Zachowane agregaty; kompletność historii nieustalona' : 'Retained aggregates; completeness of history unknown')}</p>",
+  "      <p data-log-source-summary>${pl ? 'Źródło' : 'Source'}: ${_esc(sourceLabel(model.source))} · ${pl ? 'Wybrany okres' : 'Selected period'}: ${_esc(periodWord(model.period))} · ${pl ? 'Zaobserwowany zakres' : 'Observed retained range'}: ${_esc(rangeDate(model.first))} — ${_esc(rangeDate(model.last))} · ${pl ? 'Pokazano / limit' : 'Shown / cap'}: ${model.unique} / ${model.cap} · ${pl ? 'Strefa czasowa' : 'Time zone'}: ${_esc(format.timeZone)} · ${model.unavailable ? (pl ? 'Dane niedostępne' : 'Data unavailable') : model.partial ? (pl ? 'Tylko bieżące liczniki, bez historii' : 'Current counters only, no history') : (pl ? 'Home Assistant przechowuje tylko ostatnie wpisy' : 'Home Assistant keeps only recent entries')}</p>"
+ ],
+ [
+  "      ${model.undated?.length ? `<details data-log-disclosure-key=\"undated\"><summary>${pl ? 'Nieznany czas · poza liczbami okresu' : 'Unknown time · outside period counts'} (${model.undated.length})</summary><ul>${model.undated.slice(0,model.cap).map(row => `<li>${_esc(row.level)} · ${_esc(row.domain)} · ×${_esc(row.count ?? '—')}: <span>${_esc(_logDigestExcerptP2(row.message))}</span>${row.message.length > 320 ? `<details data-log-disclosure-key=\"undated-message-${_esc(row.identity)}\"><summary>${pl ? 'Pełne zachowane szczegóły' : 'Full retained details'}</summary><pre style=\"white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text\">${_esc(row.message)}</pre></details>` : ''}</li>`).join('')}</ul>${model.undated.length>model.cap?`<p>${pl ? 'Pokazano' : 'Shown'} ${model.cap}/${model.undated.length}</p>`:''}</details>` : ''}",
+  "      ${model.undated?.length ? `<details data-log-disclosure-key=\"undated\"><summary>${pl ? 'Nieznany czas · poza liczbami okresu' : 'Unknown time · outside period counts'} (${model.undated.length})</summary><ul>${model.undated.slice(0,model.cap).map(row => `<li>${_esc(levelLabel(row.level))} · ${_esc(row.domain)} · ×${_esc(row.count ?? '—')}: <span>${_esc(_logDigestExcerptP2(row.message))}</span>${row.message.length > 320 ? `<details data-log-disclosure-key=\"undated-message-${_esc(row.identity)}\"><summary>${pl ? 'Pełne zachowane szczegóły' : 'Full retained details'}</summary><pre style=\"white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text\">${_esc(row.message)}</pre></details>` : ''}</li>`).join('')}</ul>${model.undated.length>model.cap?`<p>${pl ? 'Pokazano' : 'Shown'} ${model.cap}/${model.undated.length}</p>`:''}</details>` : ''}"
+ ],
+ [
+  "      <p>${pl ? 'Źródło' : 'Source'}: ${_esc(model.source)}. ${pl ? 'Limit' : 'Limit'} max_entries: ${model.cap}. ${pl ? 'Wybrany okres' : 'Selected period'}: ${_esc(model.period)}.</p>",
+  "      <p>${pl ? 'Źródło' : 'Source'}: ${_esc(sourceLabel(model.source))}. ${pl ? 'Limit wierszy karty' : 'Card row limit'} (max_entries): ${model.cap}. ${pl ? 'Wybrany okres' : 'Selected period'}: ${_esc(periodWord(model.period))}.</p>"
+ ]
+]

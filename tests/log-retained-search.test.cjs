@@ -31,7 +31,7 @@ test('search keeps unknown count unknown and escapes typed text',t=>{
 });
 test('sensor fallback is searched locally without implying full history',t=>{
  const {dom,card}=fixture();t.after(()=>dom.window.close());card._retainedLogs=null;card._logData={errors:[{domain:'sensor.source',message:'SENSOR_NEEDLE',count:2}],warnings:[],total:1};card._logFilters.search='needle';
- const m=card._retainedModel();assert.equal(m.partial,true);assert.equal(m.rows.length,1);assert.equal(m.occurrences,2);assert.match(card._renderRetainedLogs(),/Current sensor snapshot/);
+ const m=card._retainedModel();assert.equal(m.partial,true);assert.equal(m.rows.length,1);assert.equal(m.occurrences,2);assert.match(card._renderRetainedLogs(),/Current counters only/);
 });
 test('query persists across log tabs and does not enter server mail selection',t=>{
  const {dom,w,card}=fixture();t.after(()=>dom.window.close());card._activeTab='overview';card._render();let input=card.shadowRoot.getElementById('log-search');input.value='HiddenNeedle';input.dispatchEvent(new w.Event('input',{bubbles:true}));

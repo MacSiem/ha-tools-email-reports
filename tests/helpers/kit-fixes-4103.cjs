@@ -19,7 +19,27 @@ const KIT_SOURCE_FIXES = [
  ["tr('Nieznany stan', 'Unknown state')", "tr('Brak danych', 'No data')"],
  ['<span class="hat-l-name"${tip(name)}>', '<span class="hat-l-name" title="${esc(name)}">'],
 ];
+// 4.10.3 statematrix display fixes (Polish support link, level words, readable source and period,
+// polling wording): reviewed source changes, generated as [before, after] whole lines.
+KIT_SOURCE_FIXES.push(...require('../fixtures/v4103-display-source-fixes.json'));
 // The rendered form of the legacy schedule state label in earlier golden renders.
 const KIT_RENDER_FIXES = [['<p>Unknown state</p>', '<p>No data</p>'], ['<p>Nieznany stan</p>', '<p>Brak danych</p>']];
+// The rendered form of the display fixes in earlier golden renders, per language of the render.
+const DISPLAY_RENDER_FIXES = {
+ en: [['>ERROR</option>', '>Error</option>'], ['>CRITICAL</option>', '>Critical</option>'], ['>WARNING</option>', '>Warning</option>'],
+  ['Source: system_log/list', 'Source: Home Assistant log'], ['Selected period: 24h', 'Selected period: 24 h'],
+  ['Limit max_entries:', 'Card row limit (max_entries):'], [' · Display timezone: ', ' · Time zone: '],
+  ['Retained aggregates; completeness of history unknown', 'Home Assistant keeps only recent entries'],
+  ['Current sensor snapshot; historical coverage unavailable', 'Current counters only, no history']],
+ pl: [['>ERROR</option>', '>Błąd</option>'], ['>CRITICAL</option>', '>Krytyczny</option>'], ['>WARNING</option>', '>Ostrzeżenie</option>'],
+  ['Źródło: system_log/list', 'Źródło: Dziennik Home Assistant'], ['Wybrany okres: 24h', 'Wybrany okres: 24 h'],
+  ['Limit max_entries:', 'Limit wierszy karty (max_entries):'], [' · Strefa widoku: ', ' · Strefa czasowa: '],
+  ['Zachowane agregaty; kompletność historii nieustalona', 'Home Assistant przechowuje tylko ostatnie wpisy'],
+  ['Bieżący odczyt sensora; brak pokrycia historii', 'Tylko bieżące liczniki, bez historii'],
+  ['>Optional support for HA Tools</a><button type="button" class="support-dismiss" aria-label="Dismiss support link"',
+   '>Dobrowolne wsparcie HA Tools</a><button type="button" class="support-dismiss" aria-label="Ukryj link wsparcia"']],
+};
+const renderLanguage = html => /Przegląd|Ostrzeżenia|Harmonogram|Dziennik systemowy/.test(html) ? 'pl' : 'en';
 const applyFixes = (text, list) => list.reduce((out, [from, to]) => out.split(from).join(to), text);
-module.exports = { KIT_FIXES, KIT_SOURCE_FIXES, KIT_RENDER_FIXES, applyFixes };
+const applyRenderFixes = html => applyFixes(html, DISPLAY_RENDER_FIXES[renderLanguage(html)]);
+module.exports = { KIT_FIXES, KIT_SOURCE_FIXES, KIT_RENDER_FIXES, DISPLAY_RENDER_FIXES, applyFixes, applyRenderFixes };

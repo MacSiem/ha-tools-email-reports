@@ -81,9 +81,9 @@ const small = card => card.shadowRoot.querySelector('.hat-l');
 // their markup byte for byte; their style sheets may differ only by those rules.
 const REVIEWED_REMOVALS = new Set(JSON.parse(read('tests/fixtures/v4103-log-removed-css.json')).rules.map(r => `${r.at}|${r.selector}`));
 // 4.10.3 kit fixes change these reviewed style rules of earlier renders (tests/helpers/kit-fixes-4103.cjs).
-const { KIT_FIXES, KIT_RENDER_FIXES, applyFixes } = require('./helpers/kit-fixes-4103.cjs');
+const { KIT_FIXES, KIT_RENDER_FIXES, applyFixes, applyRenderFixes } = require('./helpers/kit-fixes-4103.cjs');
 function assertGolden(now, golden, label) {
-  golden = applyFixes(golden, [...KIT_FIXES, ...KIT_RENDER_FIXES]);
+  golden = applyRenderFixes(applyFixes(golden, [...KIT_FIXES, ...KIT_RENDER_FIXES]));
   if (now === golden) return;
   const { removed } = assertOnlyUnusedCssRemoved(golden, now, label);
   for (const r of removed) assert.ok(REVIEWED_REMOVALS.has(`${r.at}|${r.selector}`), `${label}: unreviewed removal ${r.at} ${r.selector}`);
@@ -163,7 +163,7 @@ test('4.10.0 full card without entities stays byte for byte; with entities only 
     assertGolden(await fullHtml(t, code), golden, `${source}: no entities`);
     assert.doesNotMatch(golden, /data-log-window|Bieżący log HA/);
     const withEntities = await fullHtml(t, code, contractEntities({ errors: '972', warnings: '259' }));
-    const [beforeNow, headerNow, afterNow] = headerParts(withEntities), [beforeOld, headerOld, afterOld] = headerParts(golden);
+    const [beforeNow, headerNow, afterNow] = headerParts(withEntities), [beforeOld, headerOld, afterOld] = headerParts(applyRenderFixes(golden));
     assertGolden(beforeNow, beforeOld, `${source}: styles and card start unchanged`);
     assert.equal(afterNow, afterOld, `${source}: tabs and content unchanged`);
     assert.notEqual(headerNow, headerOld);

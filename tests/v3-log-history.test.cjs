@@ -178,7 +178,7 @@ test('filters share retained model, respect cap and time bounds, never reread or
     assert.match(f.card.shadowRoot.textContent,/1 unique problem/); assert.match(f.card.shadowRoot.textContent,/8 occurrences/);
     const source=f.card.shadowRoot.getElementById('log-source'); source.value=source.options[1].value; source.dispatchEvent(new f.w.Event('change'));
     assert.equal(f.reads.length,1); assert.equal(f.writes.length,0);
-    assert.match(f.card.shadowRoot.textContent,/system_log\/list/); assert.match(f.card.shadowRoot.textContent,/max_entries/);
+    assert.match(f.card.shadowRoot.textContent,/Home Assistant log|Dziennik Home Assistant/); assert.doesNotMatch(f.card.shadowRoot.textContent,/system_log\/list/); assert.match(f.card.shadowRoot.textContent,/max_entries/);
     assert.match(f.card.shadowRoot.textContent,/First retained/);assert.match(f.card.shadowRoot.textContent,/Last retained/);
     const emptyPeriod=f.card.shadowRoot.getElementById('log-period'); emptyPeriod.value='24h';emptyPeriod.dispatchEvent(new f.w.Event('change'));
     assert.match(f.card.shadowRoot.textContent,/No retained entries for the selected period and filters/);
@@ -295,7 +295,7 @@ test('retained coverage is concise while full count semantics stay in a collapse
   const limitation=[...section.querySelectorAll('p')].find(x=>/HA aggregate counts can include older repetitions/.test(x.textContent));assert.ok(limitation);
   const detail=limitation.closest('details');assert.ok(detail,'complete limitations are collapsible');assert.equal(detail.open,false);
   const outside=[...section.querySelectorAll('p')].filter(x=>!x.closest('details')).map(x=>x.textContent).join(' ');
-  assert.match(outside,/system_log\/list/);assert.match(outside,/24/);assert.match(outside,/retained|coverage|complete/i);assert.equal(f.reads.length,1);assert.equal(f.writes.length,0);
+  assert.match(outside,/Home Assistant log|Dziennik Home Assistant/);assert.match(outside,/24/);assert.match(outside,/retained|coverage|complete/i);assert.equal(f.reads.length,1);assert.equal(f.writes.length,0);
  }finally{f.close()}
 });
 test('missing retained data warning is visible outside collapsed explanatory text',async()=>{

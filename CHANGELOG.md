@@ -15,7 +15,8 @@
 - Times on a 12-hour clock show the hour like Home Assistant ("9:00 PM", not "09:00 PM"); 24-hour times stay "09:00".
 - **Refresh** in the e-mail preview and the **Phone / Desktop / Light / Dark** preview buttons use the card's button style instead of the browser's, and greyed schedule, history and preview buttons look unavailable.
 - A name that is cut off on a Button or Tile shows in full when you point at it. (The same change goes to the shared card layout module, ha-tools-shared 1.0.4.)
-- Bundle Smart Reports card 4.4.2 with its fixes: **No data** on Button and Tile, the 12-hour time, "Energy is not configured" with **Settings → Dashboards → Energy**, a not-installed HA Tools Email named as such with how to install it, and styled **Close** and household access buttons.
+- Bundle Smart Reports card 4.4.2 with its fixes: **No data** on Button and Tile, the 12-hour time, "Energy is not configured" with **Settings → Dashboards → Energy**, a not-installed HA Tools Email named as such with how to install it, and styled **Close** and household access buttons, relative times in words ("3 min ago", Polish "3 min temu"), no dash for a missing cost, Polish plurals, domain names instead of ids, English status words instead of raw keys, a short **Missing entity** line on narrow Button and Tile, kWh to three places and entity names in the calendar report, and a household member asked to turn to an administrator when Energy is not configured.
+- The bundled Smart Reports and a standalone Smart Reports 4.4.2 resource can both be loaded: whichever loads first is used and the other stays silent. Only a different Smart Reports version leaves a note in the browser console.
 
 ## 4.10.2 (2026-12-07)
 

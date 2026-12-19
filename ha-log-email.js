@@ -3248,6 +3248,12 @@ class HALogEmail extends HTMLElement {
 
   _formatUi() { return createFormatUi.forHass(this._hass); }
 
+  // 4.10.3: the default title follows the view's language ("Podsumowanie logów" in Polish); a title set in the card stays as written.
+  _fullTitle() {
+    const own = this._config?.title;
+    return own && own !== 'Log Email Summary' ? own : (this._lang === 'pl' ? 'Podsumowanie logów' : 'Log Email Summary');
+  }
+
   _nextFireMarkup(row) {
     const pl = this._lang === 'pl', format = this._formatUi();
     if (!row.enabled) return pl ? 'Wyłączony — bez terminu wysyłki' : 'Disabled — not scheduled';
@@ -3655,7 +3661,7 @@ class HALogEmail extends HTMLElement {
       return;
     }
     if (this._hass.user?.is_admin !== true) {
-      this.shadowRoot.innerHTML = `<ha-card style="padding:20px">${LOG_LAYOUT_API.showTitle(this._layout) ? `<strong>${_esc(this._config.title || 'Log Email Summary')}</strong>` : ''}<p>${this._lang === 'pl' ? 'Dziennik systemowy i wysyłanie raportów są dostępne tylko dla administratora.' : 'System logs and report controls require an administrator.'}</p></ha-card>`;
+      this.shadowRoot.innerHTML = `<ha-card style="padding:20px">${LOG_LAYOUT_API.showTitle(this._layout) ? `<strong>${_esc(this._fullTitle())}</strong>` : ''}<p>${this._lang === 'pl' ? 'Dziennik systemowy i wysyłanie raportów są dostępne tylko dla administratora.' : 'System logs and report controls require an administrator.'}</p></ha-card>`;
       return;
     }
     const logView = ['overview', 'errors', 'warnings'].includes(this._activeTab);
@@ -3684,7 +3690,7 @@ class HALogEmail extends HTMLElement {
     // show_title: false (set by the full-card window, whose header carries the title) hides
     // only the icon and title; the 24 h line and the badge stay.
     const headerTitle = LOG_LAYOUT_API.showTitle(this._layout) ? `          <span class="header-icon">\uD83D\uDEA8</span>
-          <span class="header-title">${_esc(this._config.title || 'Log Email Summary')}</span>` : '';
+          <span class="header-title">${_esc(this._fullTitle())}</span>` : '';
 
     const tabs = [
       { id: 'overview', label: this._t.overview, icon: '\uD83D\uDCCA' },

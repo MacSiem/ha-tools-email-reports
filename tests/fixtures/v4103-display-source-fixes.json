@@ -4,6 +4,10 @@
   "const OWN_SUPPORT_FOOTER = `<div class=\"donate-section\" data-source=\"own-card\" style=\"margin:8px 0 0;padding:4px 0;background:none;border:0;box-shadow:none;min-height:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-direction:row;justify-content:flex-start;text-align:left\"><a href=\"https://buymeacoffee.com/macsiem\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"font-size:11px;color:var(--secondary-text-color,#64748b);font-weight:400;text-decoration:underline\">__SUPPORT_TEXT__</a><button type=\"button\" class=\"support-dismiss\" aria-label=\"__SUPPORT_DISMISS__\" style=\"margin-left:auto;padding:2px 6px;min-height:0;line-height:1;border:0;background:none;color:var(--secondary-text-color,#64748b);cursor:pointer\">×</button></div>`;\n// 4.10.3: the support link speaks the card's language (Polish view: \"Dobrowolne wsparcie HA Tools\").\nconst ownSupportFooter = pl => OWN_SUPPORT_FOOTER.replace('__SUPPORT_TEXT__', pl ? 'Dobrowolne wsparcie HA Tools' : 'Optional support for HA Tools')\n  .replace('__SUPPORT_DISMISS__', pl ? 'Ukryj link wsparcia' : 'Dismiss support link');"
  ],
  [
+  "  _formatUi() { return createFormatUi.forHass(this._hass); }\n",
+  "  _formatUi() { return createFormatUi.forHass(this._hass); }\n\n  // 4.10.3: the default title follows the view's language (\"Podsumowanie logów\" in Polish); a title set in the card stays as written.\n  _fullTitle() {\n    const own = this._config?.title;\n    return own && own !== 'Log Email Summary' ? own : (this._lang === 'pl' ? 'Podsumowanie logów' : 'Log Email Summary');\n  }\n"
+ ],
+ [
   "    if (!row.enabled) return pl ? 'Wyłączony — brak następnego terminu' : 'Disabled — no next fire';",
   "    if (!row.enabled) return pl ? 'Wyłączony — bez terminu wysyłki' : 'Disabled — not scheduled';"
  ],
@@ -28,8 +32,16 @@
   "          <p>ID: <code>${_esc(row.id)}</code></p>\n          <p>${tr('Dokładny czas z serwera (UTC)', 'Exact server time (UTC)')}: ${_esc(row.next_fire || tr('Brak danych', 'No data'))}</p>"
  ],
  [
+  "      this.shadowRoot.innerHTML = `<ha-card style=\"padding:20px\">${LOG_LAYOUT_API.showTitle(this._layout) ? `<strong>${_esc(this._config.title || 'Log Email Summary')}</strong>` : ''}<p>${this._lang === 'pl' ? 'Dziennik systemowy i wysyłanie raportów są dostępne tylko dla administratora.' : 'System logs and report controls require an administrator.'}</p></ha-card>`;",
+  "      this.shadowRoot.innerHTML = `<ha-card style=\"padding:20px\">${LOG_LAYOUT_API.showTitle(this._layout) ? `<strong>${_esc(this._fullTitle())}</strong>` : ''}<p>${this._lang === 'pl' ? 'Dziennik systemowy i wysyłanie raportów są dostępne tylko dla administratora.' : 'System logs and report controls require an administrator.'}</p></ha-card>`;"
+ ],
+ [
   "    else if (this._activeTab === 'history') statusLabel = this._lang === 'pl' ? 'Historia prób SMTP' : 'SMTP attempt history';",
   "    else if (this._activeTab === 'history') statusLabel = this._lang === 'pl' ? 'Historia wysyłek' : 'Send history';"
+ ],
+ [
+  "          <span class=\"header-title\">${_esc(this._config.title || 'Log Email Summary')}</span>` : '';",
+  "          <span class=\"header-title\">${_esc(this._fullTitle())}</span>` : '';"
  ],
  [
   "          ${this._lang === 'pl' ? 'ℹ️ Wysyła email bezpośrednio przez ha_tools_email (centralna konfiguracja). Nie wymaga osobnych automatyzacji.' : 'ℹ️ Sends email directly via ha_tools_email (central config). No separate automations required.'}",

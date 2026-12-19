@@ -132,7 +132,8 @@ test('the proof fails when a removed rule is used or a kept rule changes (negati
 
 test('Log Email source and bundle sizes after 4.10.3 (V8 report)', () => {
   const size = name => fs.statSync(path.join(ROOT, name)).size;
-  assert.ok(size('ha-log-email.js') < 305000, `ha-log-email.js ${size('ha-log-email.js')}`);
+  // The statematrix display fixes (level words, plain schedule texts, Polish title and support link) add about 1.5 kB.
+  assert.ok(size('ha-log-email.js') < 307000, `ha-log-email.js ${size('ha-log-email.js')}`);
   // The final Smart Reports 4.4.2 adds about 7 kB of fixes (status words, domain names, missing-entity line).
   assert.ok(size('ha-tools-email-reports.js') < 950000, `bundle ${size('ha-tools-email-reports.js')}`);
 });

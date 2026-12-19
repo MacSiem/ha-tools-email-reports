@@ -36,6 +36,8 @@ const DISPLAY_RENDER_FIXES = {
   ['Limit max_entries:', 'Limit wierszy karty (max_entries):'], [' · Strefa widoku: ', ' · Strefa czasowa: '],
   ['Zachowane agregaty; kompletność historii nieustalona', 'Home Assistant przechowuje tylko ostatnie wpisy'],
   ['Bieżący odczyt sensora; brak pokrycia historii', 'Tylko bieżące liczniki, bez historii'],
+  ['<span class="header-title">Log Email Summary</span>', '<span class="header-title">Podsumowanie logów</span>'],
+  ['<strong>Log Email Summary</strong>', '<strong>Podsumowanie logów</strong>'],
   ['>Optional support for HA Tools</a><button type="button" class="support-dismiss" aria-label="Dismiss support link"',
    '>Dobrowolne wsparcie HA Tools</a><button type="button" class="support-dismiss" aria-label="Ukryj link wsparcia"']],
 };

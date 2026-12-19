@@ -98,4 +98,11 @@ for (const file of SOURCES) for (const language of ['pl', 'en']) {
     assert.doesNotMatch(f.root.querySelector('.header').textContent, /SMTP/);
     assert.match(f.root.querySelector('.header').textContent, pl ? /Historia wysyłek/ : /Send history/);
   });
+
+  test(`${file} ${language}: the default title follows the language; a title from the card stays`, async t => {
+    const f = await mount(t, file, language);
+    assert.equal(f.root.querySelector('.header-title').textContent, pl ? 'Podsumowanie logów' : 'Log Email Summary');
+    f.card.setConfig({ title: 'Mój dziennik' }); f.card.hass = f.card._hass; await new Promise(r => setTimeout(r, 30));
+    assert.equal(f.root.querySelector('.header-title').textContent, 'Mój dziennik');
+  });
 }

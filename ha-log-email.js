@@ -1607,7 +1607,7 @@ function logSummary(hass, config = {}, snapshot = null) {
   const data = snapshot || (entities.counts ? { ...entities, source: 'entities' } : null);
   if (!data) {
     if (hass?.user?.is_admin === true) return { icon: 'mdi:text-box-search-outline', name, value: pl ? 'Wczytywanie…' : 'Loading…', secondary: '', state: 'idle', actions: [] };
-    return { icon: 'mdi:text-box-remove-outline', name, value: pl ? 'Brak dostępu' : 'No access', secondary: pl ? 'tylko administrator' : 'administrator only', state: 'idle', actions: [] };
+    return { icon: 'mdi:text-box-search-outline', name, value: pl ? 'Brak danych' : 'No data', secondary: '', state: 'idle', actions: [] };
   }
   const actions = Array.isArray(data.actions) ? data.actions : [];
   if (data.offline) return { icon: 'mdi:text-box-remove-outline', name, value: pl ? 'Brak połączenia' : 'Disconnected', secondary: '', state: 'idle', actions: [] };
@@ -3661,7 +3661,7 @@ class HALogEmail extends HTMLElement {
       return;
     }
     if (this._hass.user?.is_admin !== true) {
-      this.shadowRoot.innerHTML = `<ha-card style="padding:20px">${LOG_LAYOUT_API.showTitle(this._layout) ? `<strong>${_esc(this._fullTitle())}</strong>` : ''}<p>${this._lang === 'pl' ? 'Dziennik systemowy i wysyłanie raportów są dostępne tylko dla administratora.' : 'System logs and report controls require an administrator.'}</p></ha-card>`;
+      this.shadowRoot.innerHTML = `<ha-card style="padding:20px">${LOG_LAYOUT_API.showTitle(this._layout) ? `<strong>${_esc(this._fullTitle())}</strong>` : ''}<p data-log-household>${_esc(this._householdSummary())}</p></ha-card>`;
       return;
     }
     const logView = ['overview', 'errors', 'warnings'].includes(this._activeTab);
@@ -4374,6 +4374,15 @@ ${headerTitle}
       clearInterval(this._pollingTimer);
       this._pollingTimer = null;
     }
+  }
+
+  // Household members see the counts every member can read from entity states, without the log
+  // itself and without pointing at an administrator.
+  _householdSummary() {
+    const words = LOG_WINDOW_TEXT[this._lang === 'pl' ? 'pl' : 'en'];
+    if (!logEntityValues(this._hass).counts) return words.noData;
+    const text = logSummary(this._hass, this._raw || {}, null).tooltip || words.noData;
+    return text.charAt(0).toUpperCase() + text.slice(1);
   }
 
   setActiveTab(tabId) {

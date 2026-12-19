@@ -27,7 +27,11 @@ const KIT_RENDER_FIXES = [['<p>Unknown state</p>', '<p>No data</p>'], ['<p>Niezn
 // 4.10.3: the log refresh button looks like the enabled button it is, and reads "Refresh data".
 KIT_RENDER_FIXES.push(['.refresh-btn { background: var(--bento-border); border: none; border-radius: 6px; padding: 4px 10px; font-size: 11px; color: var(--bento-text-secondary); cursor: pointer; font-weight: 500; }',
   '.refresh-btn { background: var(--bento-card); border: 1px solid var(--bento-border); border-radius: 6px; padding: 6px 12px; font-size: 13px; color: var(--bento-text); cursor: pointer; font-weight: 600; }'],
-  ['Refresh Data', 'Refresh data']);
+  ['Refresh Data', 'Refresh data'],
+  // The household full card shows the counts a member can read instead of an administrator notice
+  // (golden cases: household-pl with 3 errors / 2 warnings, household-en-legacy-compact without counters).
+  ['<p>Dziennik systemowy i wysyłanie raportów są dostępne tylko dla administratora.</p>', '<p data-log-household="">3 błędy i 2 ostrzeżenia w ostatnich 24 h</p>'],
+  ['<p>System logs and report controls require an administrator.</p>', '<p data-log-household="">No data for the last 24 h</p>']);
 // The rendered form of the display fixes in earlier golden renders, per language of the render.
 const DISPLAY_RENDER_FIXES = {
  en: [['>ERROR</option>', '>Error</option>'], ['>CRITICAL</option>', '>Critical</option>'], ['>WARNING</option>', '>Warning</option>'],

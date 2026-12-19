@@ -71,7 +71,8 @@ test('household view never requests admin logs or displays stored admin results'
   assert.equal(calls, 0);
   assert.equal(card._logData, null);
   assert.equal(JSON.parse(window.localStorage.getItem('ha-tools-log-polling')).enabled, true);
-  assert.match(card.shadowRoot.textContent, /administrator/i);
+  assert.match(card.shadowRoot.textContent, /No data for the last 24 h/);
+  assert.doesNotMatch(card.shadowRoot.textContent, /administrator/i);
   assert.doesNotMatch(card.shadowRoot.textContent, /private admin log|Clean|No errors found/i);
   dom.window.close();
 });

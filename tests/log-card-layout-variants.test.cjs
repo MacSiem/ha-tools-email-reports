@@ -336,15 +336,16 @@ test('Polish summary wording', async t => {
   assert.match(small(card).querySelector('[data-hat-open]').getAttribute('aria-label'), /^Logi, 3 błędy i 5 ostrzeżeń w ostatnich 24 h · następny raport \d{2}:\d{2}$/);
 });
 
-test('household member without counter entities sees "No access · administrator only" and no WS call', async t => {
+test('household member without counter entities sees "No data" without an administrator hint and no WS call', async t => {
   for (const language of ['en', 'pl']) {
     const window = page(t);
     const { hass, calls } = makeHass({ admin: false, language });
     const card = mount(window, { variant: 'tile' }, hass);
     await settle();
     // The " · " separator is CSS (::before) between value and secondary text.
-    assert.equal(text(small(card).querySelector('.hat-l-value')), language === 'pl' ? 'Brak dostępu' : 'No access');
-    assert.equal(text(small(card).querySelector('.hat-l-secondary')), language === 'pl' ? 'tylko administrator' : 'administrator only');
+    // 4.10.3: no "administrator only" hint for a household member; the card says there is no data.
+    assert.equal(text(small(card).querySelector('.hat-l-value')), language === 'pl' ? 'Brak danych' : 'No data');
+    assert.doesNotMatch(text(card.shadowRoot), /administrat/);
     assert.deepEqual(calls.ws, []);
   }
 });
@@ -460,7 +461,9 @@ test('tap opens the full card in the module dialog; Esc closes it and hass is fo
   assert.equal(inner.localName, 'ha-log-email');
   assert.equal(inner._layout.variant, 'full');
   assert.deepEqual(plain(inner._layout.tabs), ['errors', 'warnings']);
-  assert.match(text(inner.shadowRoot), /administrator/, 'the full card stays read-only for a household member');
+  // 4.10.3: the household full card shows the counts every member can read, without an administrator hint.
+  assert.match(text(inner.shadowRoot), /^\d+ errors? and \d+ warnings? in the last 24 h/, 'the full card stays read-only for a household member');
+  assert.doesNotMatch(text(inner.shadowRoot), /administrator/);
   const next = { ...hass, states: { ...hass.states } };
   card.hass = next;
   assert.equal(inner._hass, next);
@@ -651,10 +654,11 @@ test('household full card with show_title: false shows its notice without a seco
   const card = mount(window, { type: 'custom:ha-log-email', title: 'House journal', variant: 'full', show_title: false }, hass);
   await settle();
   assert.doesNotMatch(text(card.shadowRoot), /House journal/);
-  assert.match(text(card.shadowRoot), /require an administrator/);
+  assert.match(text(card.shadowRoot), /^\d+ errors? and \d+ warnings? in the last 24 h$/);
   const titled = mount(window, { type: 'custom:ha-log-email', title: 'House journal' }, hass);
   await settle();
-  assert.match(text(titled.shadowRoot), /^House journal ?System logs and report controls require an administrator\.$/);
+  assert.match(text(titled.shadowRoot), /^House journal ?\d+ errors? and \d+ warnings? in the last 24 h$/);
+  assert.doesNotMatch(text(titled.shadowRoot), /administrator/);
   assert.deepEqual(calls.ws, []);
   assert.deepEqual(calls.services, []);
 });
@@ -757,7 +761,8 @@ test('household: small card and window make no WebSocket or service call and sho
     const inner = dialog.card;
     await settle();
     assert.equal(inner.shadowRoot.querySelector('button, select, input, textarea, .tabs, .footer, [data-log-window]'), null, `${label}: read-only notice only`);
-    assert.match(text(inner.shadowRoot), /require an administrator/);
+    assert.match(text(inner.shadowRoot), withEntities ? /in the last 24 h/ : /^No data for the last 24 h$/);
+    assert.doesNotMatch(text(inner.shadowRoot), /administrator/);
     card.hass = { ...hass, states: { ...hass.states } };
     await settle();
     dialog.close();

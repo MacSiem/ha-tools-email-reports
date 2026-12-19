@@ -99,6 +99,28 @@ for (const file of SOURCES) for (const language of ['pl', 'en']) {
     assert.match(f.root.querySelector('.header').textContent, pl ? /Historia wysyłek/ : /Send history/);
   });
 
+  test(`${file} ${language}: before the first read the send history shows no count and nothing to discard`, async t => {
+    const f = await mount(t, file, language);
+    await f.tab('history');
+    const heading = f.root.querySelector('.attempt-history h3').textContent;
+    assert.doesNotMatch(heading, /\(\d+\)/, 'an unread history must not claim 0 attempts');
+    assert.equal(f.root.getElementById('history-discard').disabled, true);
+    f.root.getElementById('history-refresh').click(); await settle();
+    assert.match(f.root.querySelector('.attempt-history h3').textContent, /\(0\)/);
+    assert.equal(f.root.getElementById('history-discard').disabled, false);
+  });
+
+  test(`${file} ${language}: mail settings guidance names the menu path in plain words`, async t => {
+    const f = await mount(t, file, language);
+    f.card._hass = { ...f.card._hass, services: { ha_tools_email: { send: {} } } };
+    await f.tab('schedule');
+    const text = f.root.querySelector('.smtp-section').textContent;
+    assert.match(text, pl ? /Ustawienia poczty zmienisz w Ustawieniach → Urządzenia oraz usługi/ : /Change the mail settings in Settings → Devices & services/);
+    f.card._hass = { ...f.card._hass, services: {} }; f.card._render();
+    assert.doesNotMatch(f.root.querySelector('.smtp-section').textContent, /SMTP/);
+    assert.equal(f.root.querySelector('.donate-section').style.paddingLeft, '12px');
+  });
+
   test(`${file} ${language}: the default title follows the language; a title from the card stays`, async t => {
     const f = await mount(t, file, language);
     assert.equal(f.root.querySelector('.header-title').textContent, pl ? 'Podsumowanie logów' : 'Log Email Summary');

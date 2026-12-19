@@ -49,6 +49,15 @@ const DISPLAY_RENDER_FIXES = {
   ['>Optional support for HA Tools</a><button type="button" class="support-dismiss" aria-label="Dismiss support link"',
    '>Dobrowolne wsparcie HA Tools</a><button type="button" class="support-dismiss" aria-label="Ukryj link wsparcia"']],
 };
+// Both languages: the support link lines up with the card content instead of touching its edge.
+const FOOTER_PADDING = ['style="margin:8px 0 0;padding:4px 0;background:none;border:0;box-shadow:none;min-height:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-direction:row;justify-content:flex-start;text-align:left"><a href="https://buymeacoffee.com/macsiem"',
+  'style="margin:8px 0 0;padding:4px 12px;background:none;border:0;box-shadow:none;min-height:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-direction:row;justify-content:flex-start;text-align:left"><a href="https://buymeacoffee.com/macsiem"'];
+DISPLAY_RENDER_FIXES.en.push(FOOTER_PADDING,
+  ['Change in <b><a href="/config/integrations/integration/ha_tools_email">Settings', 'Change the mail settings in <b><a href="/config/integrations/integration/ha_tools_email">Settings'],
+  ['then set up SMTP in Configure.', 'then set up mail in <b>Configure</b>.']);
+DISPLAY_RENDER_FIXES.pl.push(FOOTER_PADDING,
+  ['Zmień w <b><a href="/config/integrations/integration/ha_tools_email">Ustawienia →', 'Ustawienia poczty zmienisz w <b><a href="/config/integrations/integration/ha_tools_email">Ustawieniach →'],
+  ['dodaj w <a href="/config/integrations">Urządzenia oraz usługi</a>, następnie ustaw SMTP w Konfiguruj.', 'dodaj w <a href="/config/integrations">Ustawieniach → Urządzenia oraz usługi</a>, a potem ustaw pocztę w <b>Konfiguruj</b>.']);
 const renderLanguage = html => /Przegląd|Ostrzeżenia|Harmonogram|Dziennik systemowy/.test(html) ? 'pl' : 'en';
 const applyFixes = (text, list) => list.reduce((out, [from, to]) => out.split(from).join(to), text);
 const applyRenderFixes = html => applyFixes(html, DISPLAY_RENDER_FIXES[renderLanguage(html)]);

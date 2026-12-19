@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT
  * HA Tools Email Reports bundle v4.10.3
  * ha-energy-email.js — MacSiem/ha-tools-email-reports/ha-energy-email.js v4.9.7 sha256:a5648ee3a5531599757063b07ba334dc71d143a3c6d047c9c0540207e35b4562
- * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.10.3 sha256:f88981dd649c61d63c8137c9bdd25ebacbbdec794739c5fedfe23576a7439005
+ * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.10.3 sha256:6adc42d622990fbf1e5b1a2c3173e6a49d8e393ef7051fd8811faf9ddf9736fc
  * ha-smart-reports.js — MacSiem/ha-smart-reports/ha-smart-reports.js v4.4.2 sha256:0434fa6da0da67029893e8c851d7f463252416c0c9b2c397b5d78bb42ca6e33d
  */
 (function() {
@@ -3874,14 +3874,14 @@ class HALogEmail extends HTMLElement {
             ? (pl ? ['Poprzedni pełny dzień', 'Poprzedni pełny tydzień od poniedziałku', 'Poprzedni pełny miesiąc'] : ['Previous completed day', 'Previous completed ISO week', 'Previous completed month'])[i]
             : (pl ? ['Ostatnie 24 godziny', 'Ostatnie 7 dni', 'Ostatnie 30 dni'] : ['Last 24 hours', 'Last 7 days', 'Last 30 days'])[i];
           const label = (pl ? ['Wyślij raport dzienny', 'Wyślij raport tygodniowy', 'Wyślij raport miesięczny'] : ['Send daily report', 'Send weekly report', 'Send monthly report'])[i];
-          return `<div class="send-card"><div class="send-title">${title}</div><div class="send-desc">${scope}</div><button class="send-btn" id="btn-send-${cadence}" aria-label="${label}" ${this._emailRequest || !this._emailAllowed() ? 'disabled' : ''}>${label}</button></div>`;
+          return `<div class="send-card"><div class="send-title">${title}</div><div class="send-desc">${scope}</div><button class="send-btn" id="btn-send-${cadence}" aria-label="${label}" ${this._emailRequest || !this._emailAllowed() || !this._hasHaToolsEmail() ? 'disabled' : ''}>${label}</button></div>`;
         }).join('')}</div>
         ${sendStatusHTML}
         <div class="section-header" style="margin-top:16px">${this._t.recipient}</div>
-        <div class="info-card">\uD83D\uDCE7 ${_esc(this._config.email_recipient || '')}</div>
+        ${this._hasHaToolsEmail() ? `<div class="info-card">\uD83D\uDCE7 ${_esc(this._config.email_recipient || this._centralRecipient || (this._lang === 'pl' ? 'Odbiorca z ustawień HA Tools Email' : 'Recipient from the HA Tools Email settings'))}</div>
         <div class="info-note" style="margin-top:8px">
           ${this._lang === 'pl' ? 'ℹ️ Wysyła e-mail przez integrację HA Tools Email z jej ustawieniami poczty. Nie wymaga osobnych automatyzacji.' : 'ℹ️ Sends the e-mail through the HA Tools Email integration with its mail settings. No separate automations required.'}
-        </div>
+        </div>` : this._renderSmtpSection()}
 
         <div class="section-header" style="margin-top:20px">${this._lang === 'pl' ? 'Natychmiastowe powiadomienie o błędzie' : 'Instant Error Notification'}</div>
         <div class="info-card" style="padding:16px">
@@ -3889,7 +3889,7 @@ class HALogEmail extends HTMLElement {
             <div>
               <p style="margin:0;font-weight:600;font-size:13px">🔔 ${this._lang === 'pl' ? 'Bieżące sprawdzanie błędów' : 'Live error polling'}</p>
               <p style="margin:4px 0 0;font-size:11px;color:var(--bento-text-secondary,#64748B)">
-                ${this._pollingEnabled ? (this._lang === 'pl' ? '🟢 Aktywne — sprawdzanie co ' : '🟢 Active — checking every ') + this._pollingIntervalSec + 's' : (this._lang === 'pl' ? '⚫ Wyłączone' : '⚫ Disabled')}
+                ${this._pollingEnabled ? (this._lang === 'pl' ? '🟢 Aktywne — sprawdzanie co ' : '🟢 Active — checking every ') + (this._pollingIntervalSec < 60 ? this._pollingIntervalSec + ' s' : (this._pollingIntervalSec / 60) + ' min') : (this._lang === 'pl' ? '⚫ Wyłączone' : '⚫ Disabled')}
               </p>
             </div>
             <div style="display:flex;gap:6px;align-items:center;">

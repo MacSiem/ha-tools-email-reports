@@ -1,0 +1,681 @@
+{
+ "before": "b11a63e",
+ "rules": [
+  {
+   "at": "",
+   "selector": ":host(.bento-dark) .card-container"
+  },
+  {
+   "at": "",
+   "selector": ":host(.bento-dark) .main-card"
+  },
+  {
+   "at": "",
+   "selector": ":host(.bento-dark) .panel-card"
+  },
+  {
+   "at": "",
+   "selector": ".tab-bar"
+  },
+  {
+   "at": "",
+   "selector": ".tab-nav"
+  },
+  {
+   "at": "",
+   "selector": ".tab-header"
+  },
+  {
+   "at": "",
+   "selector": ".tab-button"
+  },
+  {
+   "at": "",
+   "selector": ".dtab"
+  },
+  {
+   "at": "",
+   "selector": ".tab-button:hover"
+  },
+  {
+   "at": "",
+   "selector": ".dtab:hover"
+  },
+  {
+   "at": "",
+   "selector": ".tab-button.active"
+  },
+  {
+   "at": "",
+   "selector": ".dtab.active"
+  },
+  {
+   "at": "",
+   "selector": ".tab-content"
+  },
+  {
+   "at": "",
+   "selector": ".tab-content.active"
+  },
+  {
+   "at": "",
+   "selector": ".stat-card"
+  },
+  {
+   "at": "",
+   "selector": ".stat-item"
+  },
+  {
+   "at": "",
+   "selector": ".metric-card"
+  },
+  {
+   "at": "",
+   "selector": ".kpi-card"
+  },
+  {
+   "at": "",
+   "selector": ".stat-card::before"
+  },
+  {
+   "at": "",
+   "selector": ".metric-card::before"
+  },
+  {
+   "at": "",
+   "selector": ".kpi-card::before"
+  },
+  {
+   "at": "",
+   "selector": ".stat-card:hover"
+  },
+  {
+   "at": "",
+   "selector": ".stat-item:hover"
+  },
+  {
+   "at": "",
+   "selector": ".metric-card:hover"
+  },
+  {
+   "at": "",
+   "selector": ".kpi-card:hover"
+  },
+  {
+   "at": "",
+   "selector": ".stat-card:hover::before"
+  },
+  {
+   "at": "",
+   "selector": ".metric-card:hover::before"
+  },
+  {
+   "at": "",
+   "selector": ".kpi-card:hover::before"
+  },
+  {
+   "at": "",
+   "selector": ".stat-icon"
+  },
+  {
+   "at": "",
+   "selector": ".stat-value"
+  },
+  {
+   "at": "",
+   "selector": ".stat-val"
+  },
+  {
+   "at": "",
+   "selector": ".metric-value"
+  },
+  {
+   "at": "",
+   "selector": ".kpi-val"
+  },
+  {
+   "at": "",
+   "selector": ".stat-label"
+  },
+  {
+   "at": "",
+   "selector": ".stat-lbl"
+  },
+  {
+   "at": "",
+   "selector": ".metric-label"
+  },
+  {
+   "at": "",
+   "selector": ".kpi-lbl"
+  },
+  {
+   "at": "",
+   "selector": ".stat-num"
+  },
+  {
+   "at": "",
+   "selector": ".stat-sub"
+  },
+  {
+   "at": "",
+   "selector": ".overview-grid"
+  },
+  {
+   "at": "",
+   "selector": ".stats-grid"
+  },
+  {
+   "at": "",
+   "selector": ".summary-grid"
+  },
+  {
+   "at": "",
+   "selector": ".stat-cards"
+  },
+  {
+   "at": "",
+   "selector": ".kpi-grid"
+  },
+  {
+   "at": "",
+   "selector": ".metrics-grid"
+  },
+  {
+   "at": "",
+   "selector": ".section-title"
+  },
+  {
+   "at": "",
+   "selector": ".section-title::before"
+  },
+  {
+   "at": "",
+   "selector": ".loading-bar"
+  },
+  {
+   "at": "",
+   "selector": ".empty-state"
+  },
+  {
+   "at": "",
+   "selector": ".no-data"
+  },
+  {
+   "at": "",
+   "selector": ".no-results"
+  },
+  {
+   "at": "",
+   "selector": ".tip-box"
+  },
+  {
+   "at": "",
+   "selector": ".last-updated"
+  },
+  {
+   "at": "",
+   "selector": ".action-btn"
+  },
+  {
+   "at": "",
+   "selector": ".action-btn:hover"
+  },
+  {
+   "at": "",
+   "selector": ".status-badge"
+  },
+  {
+   "at": "",
+   "selector": ".badge-ok"
+  },
+  {
+   "at": "",
+   "selector": ".badge-success"
+  },
+  {
+   "at": "",
+   "selector": ".badge-er"
+  },
+  {
+   "at": "",
+   "selector": ".badge-error"
+  },
+  {
+   "at": "",
+   "selector": ".badge-warn"
+  },
+  {
+   "at": "",
+   "selector": ".badge-warning"
+  },
+  {
+   "at": "",
+   "selector": ".badge-info"
+  },
+  {
+   "at": "",
+   "selector": ".count-badge"
+  },
+  {
+   "at": "",
+   "selector": ".error-badge"
+  },
+  {
+   "at": "",
+   "selector": ".warn-badge"
+  },
+  {
+   "at": "",
+   "selector": ".info-badge"
+  },
+  {
+   "at": "",
+   "selector": ".ok-badge"
+  },
+  {
+   "at": "",
+   "selector": ".error-entry"
+  },
+  {
+   "at": "",
+   "selector": ".warn-entry"
+  },
+  {
+   "at": "",
+   "selector": ".error-domain"
+  },
+  {
+   "at": "",
+   "selector": ".warn-domain"
+  },
+  {
+   "at": "",
+   "selector": ".stats-grid > *"
+  },
+  {
+   "at": "",
+   "selector": ".overview-grid > *"
+  },
+  {
+   "at": "",
+   "selector": ".summary-grid > *"
+  },
+  {
+   "at": "",
+   "selector": ".stats-grid > *:nth-child(1)"
+  },
+  {
+   "at": "",
+   "selector": ".stats-grid > *:nth-child(2)"
+  },
+  {
+   "at": "",
+   "selector": ".stats-grid > *:nth-child(3)"
+  },
+  {
+   "at": "",
+   "selector": ".stats-grid > *:nth-child(4)"
+  },
+  {
+   "at": "",
+   "selector": ".stats-grid > *:nth-child(5)"
+  },
+  {
+   "at": "",
+   "selector": ".stats-grid > *:nth-child(6)"
+  },
+  {
+   "at": "@media (max-width: 768px)",
+   "selector": ".tab-button"
+  },
+  {
+   "at": "@media (max-width: 768px)",
+   "selector": ".overview-grid"
+  },
+  {
+   "at": "@media (max-width: 768px)",
+   "selector": ".stats-grid"
+  },
+  {
+   "at": "@media (max-width: 768px)",
+   "selector": ".summary-grid"
+  },
+  {
+   "at": "@media (max-width: 768px)",
+   "selector": ".stat-cards"
+  },
+  {
+   "at": "@media (max-width: 768px)",
+   "selector": ".kpi-grid"
+  },
+  {
+   "at": "@media (max-width: 768px)",
+   "selector": ".metrics-grid"
+  },
+  {
+   "at": "@media (max-width: 768px)",
+   "selector": ".stat-value"
+  },
+  {
+   "at": "@media (max-width: 768px)",
+   "selector": ".stat-val"
+  },
+  {
+   "at": "@media (max-width: 768px)",
+   "selector": ".kpi-val"
+  },
+  {
+   "at": "@media (max-width: 768px)",
+   "selector": ".metric-val"
+  },
+  {
+   "at": "@media (max-width: 768px)",
+   "selector": ".stat-label"
+  },
+  {
+   "at": "@media (max-width: 768px)",
+   "selector": ".stat-lbl"
+  },
+  {
+   "at": "@media (max-width: 768px)",
+   "selector": ".kpi-lbl"
+  },
+  {
+   "at": "@media (max-width: 768px)",
+   "selector": ".metric-lbl"
+  },
+  {
+   "at": "@media (max-width: 480px)",
+   "selector": ".tab-button"
+  },
+  {
+   "at": "@media (max-width: 480px)",
+   "selector": ".overview-grid"
+  },
+  {
+   "at": "@media (max-width: 480px)",
+   "selector": ".stats-grid"
+  },
+  {
+   "at": "@media (max-width: 480px)",
+   "selector": ".summary-grid"
+  },
+  {
+   "at": "@media (max-width: 480px)",
+   "selector": ".stat-value"
+  },
+  {
+   "at": "@media (max-width: 480px)",
+   "selector": ".stat-val"
+  },
+  {
+   "at": "@media (max-width: 480px)",
+   "selector": ".kpi-val"
+  },
+  {
+   "at": "",
+   "selector": ".donate-section .donate-text"
+  },
+  {
+   "at": "",
+   "selector": ".donate-buttons"
+  },
+  {
+   "at": "",
+   "selector": ".donate-btn"
+  },
+  {
+   "at": "",
+   "selector": ".donate-btn:hover"
+  },
+  {
+   "at": "",
+   "selector": ".donate-btn.coffee"
+  },
+  {
+   "at": "",
+   "selector": ".donate-btn.coffee:hover"
+  },
+  {
+   "at": "",
+   "selector": ".donate-btn.paypal"
+  },
+  {
+   "at": "",
+   "selector": ".donate-btn.paypal:hover"
+  },
+  {
+   "at": "@media (max-width: 600px)",
+   "selector": ".donate-buttons"
+  },
+  {
+   "at": "",
+   "selector": ".prereq-banner"
+  },
+  {
+   "at": "",
+   "selector": ".prereq-banner::before"
+  },
+  {
+   "at": "",
+   "selector": ".prereq-banner.prereq-error"
+  },
+  {
+   "at": "",
+   "selector": ".prereq-banner.prereq-error::before"
+  },
+  {
+   "at": "",
+   "selector": ".prereq-banner.prereq-info"
+  },
+  {
+   "at": "",
+   "selector": ".prereq-banner.prereq-info::before"
+  },
+  {
+   "at": "",
+   "selector": ".prereq-banner .prereq-icon"
+  },
+  {
+   "at": "",
+   "selector": ".prereq-banner .prereq-text"
+  },
+  {
+   "at": "",
+   "selector": ".prereq-banner .prereq-text strong"
+  },
+  {
+   "at": "",
+   "selector": ".prereq-banner code"
+  },
+  {
+   "at": "",
+   "selector": ".prereq-banner .prereq-cta"
+  },
+  {
+   "at": "",
+   "selector": ".prereq-banner .prereq-cta:hover"
+  },
+  {
+   "at": "",
+   "selector": ":host(.bento-dark) .prereq-banner.prereq-error"
+  },
+  {
+   "at": "",
+   "selector": ":host(.bento-dark) .prereq-banner.prereq-info"
+  },
+  {
+   "at": "",
+   "selector": ":host(.bento-dark) .prereq-banner code"
+  },
+  {
+   "at": "@media (max-width: 600px)",
+   "selector": ".prereq-banner"
+  },
+  {
+   "at": "@media (max-width: 600px)",
+   "selector": ".prereq-banner .prereq-cta"
+  },
+  {
+   "at": "",
+   "selector": ".intro-banner"
+  },
+  {
+   "at": "",
+   "selector": ".intro-banner::before"
+  },
+  {
+   "at": "",
+   "selector": ".intro-banner .intro-headline"
+  },
+  {
+   "at": "",
+   "selector": ".intro-banner .intro-steps"
+  },
+  {
+   "at": "",
+   "selector": ".intro-banner .intro-steps li"
+  },
+  {
+   "at": "",
+   "selector": ".intro-banner .intro-steps li::before"
+  },
+  {
+   "at": "",
+   "selector": ".intro-banner .intro-dismiss"
+  },
+  {
+   "at": "",
+   "selector": ".intro-banner .intro-dismiss:hover"
+  },
+  {
+   "at": "",
+   "selector": ":host(.bento-dark) .intro-banner"
+  },
+  {
+   "at": "",
+   "selector": ":host(.bento-dark) .intro-banner .intro-headline"
+  },
+  {
+   "at": "",
+   "selector": ":host(.bento-dark) .intro-banner .intro-steps li"
+  },
+  {
+   "at": "",
+   "selector": ":host(.bento-dark) .intro-banner .intro-steps li::before"
+  },
+  {
+   "at": "",
+   "selector": ":host(.bento-dark) .intro-banner .intro-dismiss"
+  },
+  {
+   "at": "",
+   "selector": ":host(.bento-dark) .intro-banner .intro-dismiss:hover"
+  },
+  {
+   "at": "",
+   "selector": ".stat-card.stat-error"
+  },
+  {
+   "at": "",
+   "selector": ".stat-card.stat-warn"
+  },
+  {
+   "at": "",
+   "selector": ".stat-card.stat-ok"
+  },
+  {
+   "at": "",
+   "selector": ".status-on"
+  },
+  {
+   "at": "",
+   "selector": ".status-off"
+  },
+  {
+   "at": "",
+   "selector": ".setup-steps"
+  },
+  {
+   "at": "",
+   "selector": ".setup-steps p"
+  },
+  {
+   "at": "",
+   "selector": ".setup-steps pre"
+  },
+  {
+   "at": "",
+   "selector": ".smtp-guide"
+  },
+  {
+   "at": "",
+   "selector": ".smtp-guide p"
+  },
+  {
+   "at": "",
+   "selector": ".smtp-guide code"
+  },
+  {
+   "at": "",
+   "selector": ".send-icon"
+  },
+  {
+   "at": "",
+   "selector": ".send-counts"
+  },
+  {
+   "at": "",
+   "selector": ".tab-bar::-webkit-scrollbar"
+  },
+  {
+   "at": "",
+   "selector": ".tab-bar::-webkit-scrollbar-track"
+  },
+  {
+   "at": "",
+   "selector": ".tab-bar::-webkit-scrollbar-thumb"
+  },
+  {
+   "at": "@media (max-width: 768px)",
+   "selector": ".card-container"
+  },
+  {
+   "at": "@media (max-width: 768px)",
+   "selector": ".stats"
+  },
+  {
+   "at": "@media (max-width: 768px)",
+   "selector": ".panels"
+  },
+  {
+   "at": "@media (max-width: 768px)",
+   "selector": ".board"
+  },
+  {
+   "at": "@media (max-width: 480px)",
+   "selector": ".stats"
+  },
+  {
+   "at": "@media (max-width: 480px)",
+   "selector": ".stat-cards"
+  },
+  {
+   "at": "@media (max-width: 480px)",
+   "selector": ".kpi-grid"
+  },
+  {
+   "at": "@media (max-width: 480px)",
+   "selector": ".metrics-grid"
+  },
+  {
+   "at": "@media (max-width: 480px)",
+   "selector": ".metric-val"
+  },
+  {
+   "at": "@media (max-width: 480px)",
+   "selector": ".stat-icon"
+  }
+ ]
+}

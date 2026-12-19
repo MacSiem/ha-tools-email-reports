@@ -8,7 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sourceNames = ['ha-energy-email.js', 'ha-log-email.js', 'ha-smart-reports.js'];
 const outputPath = path.join(root, 'ha-tools-email-reports.js');
 const manifestPath = path.join(root, 'generated-sources.json');
-const footer = `\nconsole.info('%c HA Tools — Email & Reports %c v4.10.2 — Log Email + Smart Reports (+ Energy Email compatibility)',
+const footer = `\nconsole.info('%c HA Tools — Email & Reports %c v4.10.3 — Log Email + Smart Reports (+ Energy Email compatibility)',
   'background:#3b82f6;color:#fff;font-weight:bold;padding:2px 6px;border-radius:4px 0 0 4px;',
   'background:#e0f2fe;color:#1e40af;font-weight:bold;padding:2px 6px;border-radius:0 4px 4px 0;');\n`;
 
@@ -45,13 +45,15 @@ function loadSources() {
 // and cannot clash with another bundle's copy (Energy Optimizer keeps its own).
 const layoutPath = 'shared/ha-tools-card-layout.js';
 const layoutMarker = '// HA_CARD_LAYOUT_START';
-const pinnedLayoutSha256 = '23dc9e1be8262e1f655f74cdb2d1e1de19738d269f8810832cf1f5a31af2a9a5';
+// ha-tools-shared 1.0.4 (9bb8e47) plus the full name in the title of a cut-off button/tile name (Energy Optimizer
+// 4.1.2, Smart Reports 4.4.2); goes to ha-tools-shared 1.0.4 at the next shared release, pinned here until then.
+const pinnedLayoutSha256 = 'eaa3d374bd3d8ba44d6badd03dbf8c706b1e502c20209fd7f6fa7c5a8f5223eb';
 
 export function cardLayoutBlock() {
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   const raw = fs.readFileSync(path.join(root, layoutPath));
   const expected = manifest['ha-log-email.js']?.sharedCardLayout;
-  const provenance = { path: layoutPath, version: '1.0.3', sha256: digest(raw) };
+  const provenance = { path: layoutPath, version: '1.0.4', sha256: digest(raw) };
   if (provenance.sha256 !== pinnedLayoutSha256) throw new Error(`card layout module hash ${provenance.sha256} is not the pinned ${pinnedLayoutSha256}`);
   if (JSON.stringify(expected) !== JSON.stringify(provenance)) throw new Error('card layout provenance mismatch: run node scripts/sync-email-schedules.cjs --write');
   const inline = raw.toString('utf8').split('// Node tests use the canonical factory;')[0].trimEnd();
@@ -74,7 +76,7 @@ export function buildBundle() {
   const sources = loadSources();
   const block = cardLayoutBlock();
   const provenance = sources.map(({ name, entry }) => ` * ${name} — ${entry.owner}/${entry.path} v${entry.version} sha256:${entry.sha256}`).join('\n');
-  const header = `/* GENERATED FILE — DO NOT EDIT\n * HA Tools Email Reports bundle v4.10.2\n${provenance}\n */\n`;
+  const header = `/* GENERATED FILE — DO NOT EDIT\n * HA Tools Email Reports bundle v4.10.3\n${provenance}\n */\n`;
   const body = sources.map(({ name, contents }) => withoutCardLayout(name, contents, block)).join('\n');
   const bundle = `${header}(function() {\n${block}${body}\n})();\n${footer}`;
   if (bundle.split(layoutMarker).length !== 2 || bundle.split('function createCardLayoutV1(').length !== 2) throw new Error('the bundle must hold exactly one card layout block');

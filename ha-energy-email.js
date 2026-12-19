@@ -96,13 +96,18 @@ class HAEnergyEmailShim extends HTMLElement {
 
   _renderNotice() {
     const pl = String((this._hass && this._hass.language) || (navigator.language || 'en')).toLowerCase().startsWith('pl');
-    const language = pl ? 'pl' : 'en';
+    // A household member cannot install anything, so the notice only says what will happen.
+    const household = !!this._hass && !!this._hass.user && this._hass.user.is_admin === false;
+    const language = (pl ? 'pl' : 'en') + (household ? ':household' : '');
     if (this._noticeLanguage === language) return;
     this._noticeLanguage = language;
     const title = pl ? 'Karta Energy Email jest teraz w Energy Optimizer' : 'The Energy Email card now lives in Energy Optimizer';
-    const body = pl
-      ? 'Zainstaluj <b>Energy Optimizer</b> z HACS (katalog domyślny), a następnie odśwież stronę. Ta karta zacznie działać bez zmian w konfiguracji.'
-      : 'Install <b>Energy Optimizer</b> from HACS (default catalog), then reload the page. This card will start working with no configuration changes.';
+    const body = household
+      ? (pl ? 'Raport energii pojawi się tutaj, gdy w Home Assistant będzie zainstalowany Energy Optimizer.'
+        : 'The energy report will appear here once Energy Optimizer is installed in Home Assistant.')
+      : pl
+        ? 'Zainstaluj <b>Energy Optimizer</b> z HACS (katalog domyślny), a następnie odśwież stronę. Ta karta zacznie działać bez zmian w konfiguracji.'
+        : 'Install <b>Energy Optimizer</b> from HACS (default catalog), then reload the page. This card will start working with no configuration changes.';
     const card = document.createElement('ha-card');
     card.innerHTML = `<div style="padding:16px;line-height:1.5"><div style="font-weight:600;margin-bottom:6px">${_esc(title)}</div><div style="color:var(--secondary-text-color)">${body}</div></div>`;
     this.shadowRoot.replaceChildren(card);

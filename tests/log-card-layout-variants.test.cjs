@@ -10,6 +10,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { JSDOM } = require('jsdom');
 const installDialogHarness = require('./helpers/native-dialog.cjs');
+const { assertOnlyUnusedCssRemoved } = require('./helpers/css-diff.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const read = name => fs.readFileSync(path.join(ROOT, name), 'utf8');
@@ -75,6 +76,18 @@ function mount(window, config, hass) {
   return card;
 }
 const small = card => card.shadowRoot.querySelector('.hat-l');
+// 4.10.3 (V8) removed style rules that match no element (reviewed list in
+// tests/fixtures/v4103-log-removed-css.json). Golden renders from earlier releases keep
+// their markup byte for byte; their style sheets may differ only by those rules.
+const REVIEWED_REMOVALS = new Set(JSON.parse(read('tests/fixtures/v4103-log-removed-css.json')).rules.map(r => `${r.at}|${r.selector}`));
+// 4.10.3 kit fixes change these reviewed style rules of earlier renders (tests/helpers/kit-fixes-4103.cjs).
+const { KIT_FIXES, KIT_RENDER_FIXES, applyFixes, applyRenderFixes } = require('./helpers/kit-fixes-4103.cjs');
+function assertGolden(now, golden, label) {
+  golden = applyRenderFixes(applyFixes(golden, [...KIT_FIXES, ...KIT_RENDER_FIXES]));
+  if (now === golden) return;
+  const { removed } = assertOnlyUnusedCssRemoved(golden, now, label);
+  for (const r of removed) assert.ok(REVIEWED_REMOVALS.has(`${r.at}|${r.selector}`), `${label}: unreviewed removal ${r.at} ${r.selector}`);
+}
 const text = node => node?.textContent.replace(/\s+/g, ' ').trim();
 
 for (const source of SOURCES) {
@@ -119,7 +132,7 @@ test('legacy full card renders byte for byte like 4.9.7 without variant', async 
     const previous = execFileSync('git', ['show', 'cbadde8:ha-log-email.js'], { cwd: ROOT, encoding: 'utf8' });
     fs.writeFileSync(LEGACY_GOLDEN, await html(previous));
   }
-  assert.equal(await html(read('ha-log-email.js')), fs.readFileSync(LEGACY_GOLDEN, 'utf8'));
+  assertGolden(await html(read('ha-log-email.js')), fs.readFileSync(LEGACY_GOLDEN, 'utf8'), '4.9.7 golden');
 });
 
 // Golden render of 4.10.0 (da7ac7a) in Polish without HA Tools Email entities.
@@ -147,11 +160,11 @@ test('4.10.0 full card without entities stays byte for byte; with entities only 
   const golden = fs.readFileSync(GOLDEN_4100, 'utf8');
   for (const source of SOURCES) {
     const code = read(source);
-    assert.equal(await fullHtml(t, code), golden, `${source}: no entities`);
+    assertGolden(await fullHtml(t, code), golden, `${source}: no entities`);
     assert.doesNotMatch(golden, /data-log-window|Bieżący log HA/);
     const withEntities = await fullHtml(t, code, contractEntities({ errors: '972', warnings: '259' }));
-    const [beforeNow, headerNow, afterNow] = headerParts(withEntities), [beforeOld, headerOld, afterOld] = headerParts(golden);
-    assert.equal(beforeNow, beforeOld, `${source}: styles and card start unchanged`);
+    const [beforeNow, headerNow, afterNow] = headerParts(withEntities), [beforeOld, headerOld, afterOld] = headerParts(applyRenderFixes(golden));
+    assertGolden(beforeNow, beforeOld, `${source}: styles and card start unchanged`);
     assert.equal(afterNow, afterOld, `${source}: tabs and content unchanged`);
     assert.notEqual(headerNow, headerOld);
   }
@@ -323,15 +336,16 @@ test('Polish summary wording', async t => {
   assert.match(small(card).querySelector('[data-hat-open]').getAttribute('aria-label'), /^Logi, 3 błędy i 5 ostrzeżeń w ostatnich 24 h · następny raport \d{2}:\d{2}$/);
 });
 
-test('household member without counter entities sees "No access · administrator only" and no WS call', async t => {
+test('household member without counter entities sees "No data" without an administrator hint and no WS call', async t => {
   for (const language of ['en', 'pl']) {
     const window = page(t);
     const { hass, calls } = makeHass({ admin: false, language });
     const card = mount(window, { variant: 'tile' }, hass);
     await settle();
     // The " · " separator is CSS (::before) between value and secondary text.
-    assert.equal(text(small(card).querySelector('.hat-l-value')), language === 'pl' ? 'Brak dostępu' : 'No access');
-    assert.equal(text(small(card).querySelector('.hat-l-secondary')), language === 'pl' ? 'tylko administrator' : 'administrator only');
+    // 4.10.3: no "administrator only" hint for a household member; the card says there is no data.
+    assert.equal(text(small(card).querySelector('.hat-l-value')), language === 'pl' ? 'Brak danych' : 'No data');
+    assert.doesNotMatch(text(card.shadowRoot), /administrat/);
     assert.deepEqual(calls.ws, []);
   }
 });
@@ -447,7 +461,9 @@ test('tap opens the full card in the module dialog; Esc closes it and hass is fo
   assert.equal(inner.localName, 'ha-log-email');
   assert.equal(inner._layout.variant, 'full');
   assert.deepEqual(plain(inner._layout.tabs), ['errors', 'warnings']);
-  assert.match(text(inner.shadowRoot), /administrator/, 'the full card stays read-only for a household member');
+  // 4.10.3: the household full card shows the counts every member can read, without an administrator hint.
+  assert.match(text(inner.shadowRoot), /^\d+ errors? and \d+ warnings? in the last 24 h/, 'the full card stays read-only for a household member');
+  assert.doesNotMatch(text(inner.shadowRoot), /administrator/);
   const next = { ...hass, states: { ...hass.states } };
   card.hass = next;
   assert.equal(inner._hass, next);
@@ -591,7 +607,7 @@ test('no variant renders exactly like 4.10.1 (golden fixture), standalone and in
   assert.deepEqual(Object.keys(golden), Object.keys(GOLDEN_4101_CASES));
   for (const source of SOURCES) {
     const now = await goldenRender4101(t, read(source));
-    for (const name of Object.keys(GOLDEN_4101_CASES)) assert.equal(now[name], golden[name], `${source}: ${name}`);
+    for (const name of Object.keys(GOLDEN_4101_CASES)) assertGolden(now[name], golden[name], `${source}: ${name}`);
   }
 });
 
@@ -638,10 +654,11 @@ test('household full card with show_title: false shows its notice without a seco
   const card = mount(window, { type: 'custom:ha-log-email', title: 'House journal', variant: 'full', show_title: false }, hass);
   await settle();
   assert.doesNotMatch(text(card.shadowRoot), /House journal/);
-  assert.match(text(card.shadowRoot), /require an administrator/);
+  assert.match(text(card.shadowRoot), /^\d+ errors? and \d+ warnings? in the last 24 h$/);
   const titled = mount(window, { type: 'custom:ha-log-email', title: 'House journal' }, hass);
   await settle();
-  assert.match(text(titled.shadowRoot), /^House journal ?System logs and report controls require an administrator\.$/);
+  assert.match(text(titled.shadowRoot), /^House journal ?\d+ errors? and \d+ warnings? in the last 24 h$/);
+  assert.doesNotMatch(text(titled.shadowRoot), /administrator/);
   assert.deepEqual(calls.ws, []);
   assert.deepEqual(calls.services, []);
 });
@@ -734,12 +751,18 @@ test('household: small card and window make no WebSocket or service call and sho
     const card = mount(window, { variant, title: 'System logs' }, hass);
     await settle();
     const label = `${source} ${variant} entities=${withEntities}`;
-    assert.equal(card.shadowRoot.querySelector('[data-hat-action], .hat-l-actions, button'), null, `${label}: no quick action, no empty action row`);
+    assert.equal(card.shadowRoot.querySelector('[data-hat-action], button'), null, `${label}: no quick action`);
+    // 4.10.3 (card layout 1.0.4): Compact keeps the height of the administrator's card; the
+    // action row stays as an empty, hidden placeholder. Button and Tile have no action row.
+    const row = card.shadowRoot.querySelector('.hat-l-actions');
+    if (variant === 'compact') { assert.ok(row?.matches('[data-hat-reserved][aria-hidden="true"]'), `${label}: reserved action row`); assert.equal(row.children.length, 0); }
+    else assert.equal(row, null, `${label}: no action row`);
     const dialog = await openDialog(window, card);
     const inner = dialog.card;
     await settle();
     assert.equal(inner.shadowRoot.querySelector('button, select, input, textarea, .tabs, .footer, [data-log-window]'), null, `${label}: read-only notice only`);
-    assert.match(text(inner.shadowRoot), /require an administrator/);
+    assert.match(text(inner.shadowRoot), withEntities ? /in the last 24 h/ : /^No data for the last 24 h$/);
+    assert.doesNotMatch(text(inner.shadowRoot), /administrator/);
     card.hass = { ...hass, states: { ...hass.states } };
     await settle();
     dialog.close();

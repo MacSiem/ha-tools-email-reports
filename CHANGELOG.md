@@ -1,5 +1,29 @@
 # Changelog — HA Tools — Email & Reports
 
+## 4.10.3 (Unreleased)
+
+- Small Log Email cards in a warning or error state get a light background tint in the state colour (amber or red), not only a coloured icon. It covers Button, Tile and Compact and also `appearance: flat`; the tint is mixed from the theme's `--warning-color` and `--error-color` so the text keeps readable contrast in light and dark themes, and themes can override it with `--ha-tools-warn-tint` and `--ha-tools-error-tint`. This comes from the shared HA Tools card layout 1.0.4.
+- Compact keeps one height for every user and width: a household member's Compact Log Email card, which has no **Send now**, keeps an empty space where the button would be. Long text on Compact shows its full wording in a tooltip.
+- When an entity named in the card (`tap_entity`, or the `entity` of a more-info tap, hold or double tap) no longer exists, for example after a rename, the card names it and says what to do: administrators edit the card and pick an existing entity, household members ask an administrator. The full card shows it above the card, Compact as its line, Button and Tile as **Entity not found** with the full text in the tooltip, in English and Polish.
+- Style rules for elements the Log Email card never shows were removed (15.8 kB); nothing changes on screen because of it.
+- Bundle Smart Reports card 4.4.2, byte-identical to the standalone Smart Reports 4.4.2: the same background tint for warnings and errors (the card no longer adds its own), and a missing or renamed entity named on the card with what to do. See the Smart Reports changelog for details.
+- The bundle carries the shared HA Tools card layout 1.0.4 once for both cards.
+
+**Fixed**
+
+- Log Email says **No data** (Polish: **Brak danych**) where the send history or an older schedule automation showed a raw "Unknown" / "Nieznane" or "Unknown state".
+- Times on a 12-hour clock show the hour like Home Assistant ("9:00 PM", not "09:00 PM"); 24-hour times stay "09:00".
+- **Refresh** in the e-mail preview and the **Phone / Desktop / Light / Dark** preview buttons use the card's button style instead of the browser's, and greyed schedule, history and preview buttons look unavailable.
+- A name that is cut off on a Button or Tile shows in full when you point at it. (The same change goes to the shared card layout module, ha-tools-shared 1.0.4.)
+- Log Email reads as words in the view's language: levels are **Error**, **Critical** and **Warning** (Polish: **Błąd**, **Krytyczny**, **Ostrzeżenie**) instead of ERROR / WARNING, the log list names its source **Home Assistant log** (Polish: **Dziennik Home Assistant**) instead of "system_log/list" and the period "24 h" instead of "24h", and the default title (Polish: **Podsumowanie logów**) and the support link are in Polish in the Polish view.
+- Log Email History no longer shows "(0)" and an active **Discard read** button before the send history has been read, the mail settings hint names the menu path in plain words (Polish: "w Ustawieniach → Urządzenia oraz usługi") without "SMTP", and the support link lines up with the card content. The log **Refresh data** button no longer looks disabled.
+- Household members no longer see an "administrator only" notice in Log Email: the full card shows the error and warning counts of the last 24 hours they can already read (Polish: "3 błędy i 2 ostrzeżenia w ostatnich 24 h"), and without counters both the full and the small card say **No data** (Polish: **Brak danych**). When Energy Optimizer is missing, the Energy Email card tells a household member only that the energy report will appear once it is installed, without install steps they cannot carry out.
+- Log Email **Send now** without the HA Tools Email integration no longer offers send buttons that cannot work: they are disabled and the card explains how to add the integration. With the integration it names the recipient from the HA Tools Email settings instead of an empty box, and live error checking reads "every 1 min" instead of "60s".
+- Log Email schedules show **Next send** (Polish: **Następna wysyłka**) and the time zone in plain words; the schedule ID and the exact server time are under **Time details**, and the daylight-saving note no longer uses terms such as IANA or DST. The History header says **Send history** (Polish: **Historia wysyłek**).
+- **Send Now** describes live error checking and the HA Tools Email integration without internal names ("persistent_notification", "ha_tools_email"), and the check intervals read "30 s", "1 min" instead of "30s", "1min".
+- Bundle Smart Reports card 4.4.2 with its fixes: **No data** on Button and Tile, the 12-hour time, "Energy is not configured" with **Settings → Dashboards → Energy**, a not-installed HA Tools Email named as such with how to install it, and styled **Close** and household access buttons, relative times in words ("3 min ago", Polish "3 min temu"), no dash for a missing cost, Polish plurals, domain names instead of ids, English status words instead of raw keys, a short **Missing entity** line on narrow Button and Tile, kWh to three places and entity names in the calendar report, and a household member asked to turn to an administrator when Energy is not configured.
+- The bundled Smart Reports and a standalone Smart Reports 4.4.2 resource can both be loaded: whichever loads first is used and the other stays silent. Only a different Smart Reports version leaves a note in the browser console.
+
 ## 4.10.2 (2026-12-07)
 
 - Log Email shows its title once in the window that opens from Button, Tile and Compact. The window is titled with the card's `name`, then its `title`, then **Logs**, and the full card inside it leaves out its own icon and title; the 24-hour line, the badge and the tabs stay. The new `show_title: false` option does the same on a full card.

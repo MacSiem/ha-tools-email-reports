@@ -3,7 +3,7 @@
     "owner": "MacSiem/ha-tools-email-reports",
     "path": "ha-energy-email.js",
     "version": "4.9.7",
-    "sha256": "b25e0909df650a0e6da7b88072767027234e1c31696c609b0352a020a7188aa7"
+    "sha256": "a5648ee3a5531599757063b07ba334dc71d143a3c6d047c9c0540207e35b4562"
   },
   "ha-log-email.js": {
     "owner": "MacSiem/ha-tools-email-reports",

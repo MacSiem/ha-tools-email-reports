@@ -101,6 +101,26 @@ test('without Energy Optimizer the shim explains how to get the card', async () 
   window.close();
 });
 
+for (const [label, source] of [['source', SHIM], ['bundle', BUNDLE]]) {
+  test(`${label}: a household member sees no install steps in the Energy Optimizer notice`, async () => {
+    const { window, errors } = makeWindow();
+    window.eval(source);
+    const card = window.document.createElement('ha-energy-email');
+    card.setConfig({ type: 'custom:ha-energy-email' });
+    card.hass = { language: 'pl', user: { is_admin: false } };
+    window.document.body.appendChild(card);
+    await delay(4300);
+    assert.match(card.shadowRoot.textContent, /Raport energii pojawi się tutaj, gdy w Home Assistant będzie zainstalowany Energy Optimizer\./);
+    assert.doesNotMatch(card.shadowRoot.textContent, /Zainstaluj|HACS|odśwież stronę/);
+    card.hass = { language: 'en', user: { is_admin: false } };
+    assert.doesNotMatch(card.shadowRoot.textContent, /Install|HACS|reload/);
+    card.hass = { language: 'en', user: { is_admin: true } };
+    assert.match(card.shadowRoot.textContent, /Install Energy Optimizer from HACS/);
+    assert.deepEqual(errors, []);
+    window.close();
+  });
+}
+
 test('the email card source no longer carries its own implementation', () => {
   assert.ok(SHIM.length < 12000, 'shim stays thin');
   assert.doesNotMatch(SHIM, /ha_tools_email\.send|callService\(/);

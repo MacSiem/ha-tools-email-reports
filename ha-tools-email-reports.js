@@ -1,6 +1,6 @@
 /* GENERATED FILE — DO NOT EDIT
  * HA Tools Email Reports bundle v4.10.3
- * ha-energy-email.js — MacSiem/ha-tools-email-reports/ha-energy-email.js v4.9.7 sha256:b25e0909df650a0e6da7b88072767027234e1c31696c609b0352a020a7188aa7
+ * ha-energy-email.js — MacSiem/ha-tools-email-reports/ha-energy-email.js v4.9.7 sha256:a5648ee3a5531599757063b07ba334dc71d143a3c6d047c9c0540207e35b4562
  * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.10.3 sha256:f88981dd649c61d63c8137c9bdd25ebacbbdec794739c5fedfe23576a7439005
  * ha-smart-reports.js — MacSiem/ha-smart-reports/ha-smart-reports.js v4.4.2 sha256:0434fa6da0da67029893e8c851d7f463252416c0c9b2c397b5d78bb42ca6e33d
  */
@@ -859,13 +859,18 @@ class HAEnergyEmailShim extends HTMLElement {
 
   _renderNotice() {
     const pl = String((this._hass && this._hass.language) || (navigator.language || 'en')).toLowerCase().startsWith('pl');
-    const language = pl ? 'pl' : 'en';
+    // A household member cannot install anything, so the notice only says what will happen.
+    const household = !!this._hass && !!this._hass.user && this._hass.user.is_admin === false;
+    const language = (pl ? 'pl' : 'en') + (household ? ':household' : '');
     if (this._noticeLanguage === language) return;
     this._noticeLanguage = language;
     const title = pl ? 'Karta Energy Email jest teraz w Energy Optimizer' : 'The Energy Email card now lives in Energy Optimizer';
-    const body = pl
-      ? 'Zainstaluj <b>Energy Optimizer</b> z HACS (katalog domyślny), a następnie odśwież stronę. Ta karta zacznie działać bez zmian w konfiguracji.'
-      : 'Install <b>Energy Optimizer</b> from HACS (default catalog), then reload the page. This card will start working with no configuration changes.';
+    const body = household
+      ? (pl ? 'Raport energii pojawi się tutaj, gdy w Home Assistant będzie zainstalowany Energy Optimizer.'
+        : 'The energy report will appear here once Energy Optimizer is installed in Home Assistant.')
+      : pl
+        ? 'Zainstaluj <b>Energy Optimizer</b> z HACS (katalog domyślny), a następnie odśwież stronę. Ta karta zacznie działać bez zmian w konfiguracji.'
+        : 'Install <b>Energy Optimizer</b> from HACS (default catalog), then reload the page. This card will start working with no configuration changes.';
     const card = document.createElement('ha-card');
     card.innerHTML = `<div style="padding:16px;line-height:1.5"><div style="font-weight:600;margin-bottom:6px">${_esc(title)}</div><div style="color:var(--secondary-text-color)">${body}</div></div>`;
     this.shadowRoot.replaceChildren(card);

@@ -121,6 +121,18 @@ for (const file of SOURCES) for (const language of ['pl', 'en']) {
     assert.equal(f.root.querySelector('.donate-section').style.paddingLeft, '12px');
   });
 
+  test(`${file} ${language}: the log refresh button looks enabled and reads in sentence case`, async t => {
+    const f = await mount(t, file, language);
+    const button = f.root.getElementById('log-refresh');
+    assert.equal(button.disabled, false);
+    assert.equal(button.textContent, pl ? 'Odśwież dane' : 'Refresh data');
+    // The last .refresh-btn rule wins: no grey fill, no secondary text, readable size, visible outline.
+    const css = [...f.root.querySelectorAll('style')].map(x => x.textContent).join('\n');
+    const rule = [...css.matchAll(/(?:^|[\s}])\.refresh-btn\s*\{([^}]*)\}/g)].pop()[1];
+    assert.doesNotMatch(rule, /background:\s*var\(--bento-border\)|color:\s*var\(--bento-text-secondary\)|font-size:\s*11px|border:\s*none/);
+    assert.match(rule, /border:\s*1px solid/);
+  });
+
   test(`${file} ${language}: the default title follows the language; a title from the card stays`, async t => {
     const f = await mount(t, file, language);
     assert.equal(f.root.querySelector('.header-title').textContent, pl ? 'Podsumowanie logów' : 'Log Email Summary');

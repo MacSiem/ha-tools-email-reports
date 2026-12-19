@@ -24,6 +24,10 @@ const KIT_SOURCE_FIXES = [
 KIT_SOURCE_FIXES.push(...require('../fixtures/v4103-display-source-fixes.json'));
 // The rendered form of the legacy schedule state label in earlier golden renders.
 const KIT_RENDER_FIXES = [['<p>Unknown state</p>', '<p>No data</p>'], ['<p>Nieznany stan</p>', '<p>Brak danych</p>']];
+// 4.10.3: the log refresh button looks like the enabled button it is, and reads "Refresh data".
+KIT_RENDER_FIXES.push(['.refresh-btn { background: var(--bento-border); border: none; border-radius: 6px; padding: 4px 10px; font-size: 11px; color: var(--bento-text-secondary); cursor: pointer; font-weight: 500; }',
+  '.refresh-btn { background: var(--bento-card); border: 1px solid var(--bento-border); border-radius: 6px; padding: 6px 12px; font-size: 13px; color: var(--bento-text); cursor: pointer; font-weight: 600; }'],
+  ['Refresh Data', 'Refresh data']);
 // The rendered form of the display fixes in earlier golden renders, per language of the render.
 const DISPLAY_RENDER_FIXES = {
  en: [['>ERROR</option>', '>Error</option>'], ['>CRITICAL</option>', '>Critical</option>'], ['>WARNING</option>', '>Warning</option>'],

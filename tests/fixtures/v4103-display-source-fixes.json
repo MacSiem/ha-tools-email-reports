@@ -12,6 +12,10 @@
   "const OWN_SUPPORT_FOOTER = `<div class=\"donate-section\" data-source=\"own-card\" style=\"margin:8px 0 0;padding:4px 12px;background:none;border:0;box-shadow:none;min-height:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-direction:row;justify-content:flex-start;text-align:left\"><a href=\"https://buymeacoffee.com/macsiem\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"font-size:11px;color:var(--secondary-text-color,#64748b);font-weight:400;text-decoration:underline\">__SUPPORT_TEXT__</a><button type=\"button\" class=\"support-dismiss\" aria-label=\"__SUPPORT_DISMISS__\" style=\"margin-left:auto;padding:2px 6px;min-height:0;line-height:1;border:0;background:none;color:var(--secondary-text-color,#64748b);cursor:pointer\">×</button></div>`;\n// 4.10.3: the support link speaks the card's language (Polish view: \"Dobrowolne wsparcie HA Tools\").\nconst ownSupportFooter = pl => OWN_SUPPORT_FOOTER.replace('__SUPPORT_TEXT__', pl ? 'Dobrowolne wsparcie HA Tools' : 'Optional support for HA Tools')\n  .replace('__SUPPORT_DISMISS__', pl ? 'Ukryj link wsparcia' : 'Dismiss support link');"
  ],
  [
+  "        refreshData: \"Refresh Data\",",
+  "        refreshData: \"Refresh data\","
+ ],
+ [
   "            '<div class=\"smtp-sub\">' + (this._lang === 'pl' ? 'Zmie\\u0144 w <b><a href=\"/config/integrations/integration/ha_tools_email\">Ustawienia \\u2192 Urz\\u0105dzenia oraz us\\u0142ugi \\u2192 HA Tools Email \\u2192 Konfiguruj</a></b>' : 'Change in <b><a href=\"/config/integrations/integration/ha_tools_email\">Settings \\u2192 Devices &amp; services \\u2192 HA Tools Email \\u2192 Configure</a></b>') + '</div>' +",
   "            '<div class=\"smtp-sub\">' + (this._lang === 'pl' ? 'Ustawienia poczty zmienisz w <b><a href=\"/config/integrations/integration/ha_tools_email\">Ustawieniach \\u2192 Urz\\u0105dzenia oraz us\\u0142ugi \\u2192 HA Tools Email \\u2192 Konfiguruj</a></b>' : 'Change the mail settings in <b><a href=\"/config/integrations/integration/ha_tools_email\">Settings \\u2192 Devices &amp; services \\u2192 HA Tools Email \\u2192 Configure</a></b>') + '</div>' +"
  ],
@@ -74,6 +78,10 @@
  [
   "            ${this._lang === 'pl' ? 'Skopiuj poniższą automatyzację do <code>automations.yaml</code> aby otrzymywać natychmiastowy email/powiadomienie przy każdym nowym ERROR w system_log.' : 'Copy the automation below into <code>automations.yaml</code> to receive an instant email/notification for every new ERROR in system_log.'}",
   "            ${this._lang === 'pl' ? 'Skopiuj poniższą automatyzację do <code>automations.yaml</code> aby otrzymywać powiadomienie przy każdym nowym błędzie w dzienniku Home Assistant.' : 'Copy the automation below into <code>automations.yaml</code> to get a notification for every new error in the Home Assistant log.'}"
+ ],
+ [
+  "        .refresh-btn { background: var(--bento-border); border: none; border-radius: 6px; padding: 4px 10px; font-size: 11px; color: var(--bento-text-secondary); cursor: pointer; font-weight: 500; }",
+  "        .refresh-btn { background: var(--bento-card); border: 1px solid var(--bento-border); border-radius: 6px; padding: 6px 12px; font-size: 13px; color: var(--bento-text); cursor: pointer; font-weight: 600; }"
  ],
  [
   "        ${this._hass?.user?.is_admin && this._config?.show_support !== false && !logEmailSupportDismissed() ? OWN_SUPPORT_FOOTER : ''}",

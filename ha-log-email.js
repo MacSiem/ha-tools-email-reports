@@ -2486,7 +2486,7 @@ class HALogEmail extends HTMLElement {
         recipient: "Recipient",
         smtpService: "SMTP Service",
         emailPreview: "Email Preview",
-        refreshData: "Refresh Data",
+        refreshData: "Refresh data",
         title: 'Log Email',
         loading: 'Loading...',
         noData: 'No data',
@@ -3882,7 +3882,7 @@ max: 3</pre>
 
         .info-note { font-size: 12px; color: var(--bento-text-secondary); background: var(--bento-bg); border-radius: var(--bento-radius-sm); padding: 8px 10px; border-left: 3px solid var(--bento-primary); margin-top: 8px; }
 
-        .refresh-btn { background: var(--bento-border); border: none; border-radius: 6px; padding: 4px 10px; font-size: 11px; color: var(--bento-text-secondary); cursor: pointer; font-weight: 500; }
+        .refresh-btn { background: var(--bento-card); border: 1px solid var(--bento-border); border-radius: 6px; padding: 6px 12px; font-size: 13px; color: var(--bento-text); cursor: pointer; font-weight: 600; }
         .refresh-btn:hover { background: var(--bento-primary); color: white; }
 
         .schedule-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

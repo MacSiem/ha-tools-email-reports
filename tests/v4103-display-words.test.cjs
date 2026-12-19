@@ -133,6 +133,24 @@ for (const file of SOURCES) for (const language of ['pl', 'en']) {
     assert.match(rule, /border:\s*1px solid/);
   });
 
+  test(`${file} ${language}: Send now without HA Tools Email offers no send and explains the setup; with it the recipient is named`, async t => {
+    const f = await mount(t, file, language);
+    await f.tab('send');
+    for (const c of ['daily', 'weekly', 'monthly']) assert.equal(f.root.getElementById(`btn-send-${c}`).disabled, true, `${c} without the integration`);
+    assert.match(f.visible(), pl ? /Integracja HA Tools Email nie jest zainstalowana/ : /HA Tools Email integration is not installed/);
+    assert.doesNotMatch(f.visible(), pl ? /Wysyła e-mail przez integrację/ : /Sends the e-mail through/);
+    f.card._hass = { ...f.card._hass, services: { ha_tools_email: { send: {}, get_config: {} } } };
+    f.card._render();
+    assert.equal(f.root.getElementById('btn-send-daily').disabled, false);
+    assert.match(f.root.querySelector('.info-card').textContent, pl ? /Odbiorca z ustawień HA Tools Email/ : /Recipient from the HA Tools Email settings/);
+    f.card._centralRecipient = 'home@example.invalid'; f.card._render();
+    assert.match(f.root.querySelector('.info-card').textContent, /home@example\.invalid/);
+    f.card._pollingEnabled = true; f.card._pollingIntervalSec = 60; f.card._render();
+    assert.match(f.visible(), pl ? /sprawdzanie co 1 min/ : /checking every 1 min/);
+    assert.doesNotMatch(f.visible(), /\b60s\b/);
+    f.card._pollingEnabled = false; f.card._render();
+  });
+
   test(`${file} ${language}: the default title follows the language; a title from the card stays`, async t => {
     const f = await mount(t, file, language);
     assert.equal(f.root.querySelector('.header-title').textContent, pl ? 'Podsumowanie logów' : 'Log Email Summary');

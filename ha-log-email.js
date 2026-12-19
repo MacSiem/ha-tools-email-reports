@@ -3735,14 +3735,14 @@ class HALogEmail extends HTMLElement {
             ? (pl ? ['Poprzedni pełny dzień', 'Poprzedni pełny tydzień od poniedziałku', 'Poprzedni pełny miesiąc'] : ['Previous completed day', 'Previous completed ISO week', 'Previous completed month'])[i]
             : (pl ? ['Ostatnie 24 godziny', 'Ostatnie 7 dni', 'Ostatnie 30 dni'] : ['Last 24 hours', 'Last 7 days', 'Last 30 days'])[i];
           const label = (pl ? ['Wyślij raport dzienny', 'Wyślij raport tygodniowy', 'Wyślij raport miesięczny'] : ['Send daily report', 'Send weekly report', 'Send monthly report'])[i];
-          return `<div class="send-card"><div class="send-title">${title}</div><div class="send-desc">${scope}</div><button class="send-btn" id="btn-send-${cadence}" aria-label="${label}" ${this._emailRequest || !this._emailAllowed() ? 'disabled' : ''}>${label}</button></div>`;
+          return `<div class="send-card"><div class="send-title">${title}</div><div class="send-desc">${scope}</div><button class="send-btn" id="btn-send-${cadence}" aria-label="${label}" ${this._emailRequest || !this._emailAllowed() || !this._hasHaToolsEmail() ? 'disabled' : ''}>${label}</button></div>`;
         }).join('')}</div>
         ${sendStatusHTML}
         <div class="section-header" style="margin-top:16px">${this._t.recipient}</div>
-        <div class="info-card">\uD83D\uDCE7 ${_esc(this._config.email_recipient || '')}</div>
+        ${this._hasHaToolsEmail() ? `<div class="info-card">\uD83D\uDCE7 ${_esc(this._config.email_recipient || this._centralRecipient || (this._lang === 'pl' ? 'Odbiorca z ustawień HA Tools Email' : 'Recipient from the HA Tools Email settings'))}</div>
         <div class="info-note" style="margin-top:8px">
           ${this._lang === 'pl' ? 'ℹ️ Wysyła e-mail przez integrację HA Tools Email z jej ustawieniami poczty. Nie wymaga osobnych automatyzacji.' : 'ℹ️ Sends the e-mail through the HA Tools Email integration with its mail settings. No separate automations required.'}
-        </div>
+        </div>` : this._renderSmtpSection()}
 
         <div class="section-header" style="margin-top:20px">${this._lang === 'pl' ? 'Natychmiastowe powiadomienie o błędzie' : 'Instant Error Notification'}</div>
         <div class="info-card" style="padding:16px">
@@ -3750,7 +3750,7 @@ class HALogEmail extends HTMLElement {
             <div>
               <p style="margin:0;font-weight:600;font-size:13px">🔔 ${this._lang === 'pl' ? 'Bieżące sprawdzanie błędów' : 'Live error polling'}</p>
               <p style="margin:4px 0 0;font-size:11px;color:var(--bento-text-secondary,#64748B)">
-                ${this._pollingEnabled ? (this._lang === 'pl' ? '🟢 Aktywne — sprawdzanie co ' : '🟢 Active — checking every ') + this._pollingIntervalSec + 's' : (this._lang === 'pl' ? '⚫ Wyłączone' : '⚫ Disabled')}
+                ${this._pollingEnabled ? (this._lang === 'pl' ? '🟢 Aktywne — sprawdzanie co ' : '🟢 Active — checking every ') + (this._pollingIntervalSec < 60 ? this._pollingIntervalSec + ' s' : (this._pollingIntervalSec / 60) + ' min') : (this._lang === 'pl' ? '⚫ Wyłączone' : '⚫ Disabled')}
               </p>
             </div>
             <div style="display:flex;gap:6px;align-items:center;">

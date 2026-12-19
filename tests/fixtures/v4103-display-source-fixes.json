@@ -68,8 +68,20 @@
   "          <span class=\"header-title\">${_esc(this._fullTitle())}</span>` : '';"
  ],
  [
-  "          ${this._lang === 'pl' ? 'ℹ️ Wysyła email bezpośrednio przez ha_tools_email (centralna konfiguracja). Nie wymaga osobnych automatyzacji.' : 'ℹ️ Sends email directly via ha_tools_email (central config). No separate automations required.'}",
-  "          ${this._lang === 'pl' ? 'ℹ️ Wysyła e-mail przez integrację HA Tools Email z jej ustawieniami poczty. Nie wymaga osobnych automatyzacji.' : 'ℹ️ Sends the e-mail through the HA Tools Email integration with its mail settings. No separate automations required.'}"
+  "          return `<div class=\"send-card\"><div class=\"send-title\">${title}</div><div class=\"send-desc\">${scope}</div><button class=\"send-btn\" id=\"btn-send-${cadence}\" aria-label=\"${label}\" ${this._emailRequest || !this._emailAllowed() ? 'disabled' : ''}>${label}</button></div>`;",
+  "          return `<div class=\"send-card\"><div class=\"send-title\">${title}</div><div class=\"send-desc\">${scope}</div><button class=\"send-btn\" id=\"btn-send-${cadence}\" aria-label=\"${label}\" ${this._emailRequest || !this._emailAllowed() || !this._hasHaToolsEmail() ? 'disabled' : ''}>${label}</button></div>`;"
+ ],
+ [
+  "        <div class=\"info-card\">\\uD83D\\uDCE7 ${_esc(this._config.email_recipient || '')}</div>",
+  "        ${this._hasHaToolsEmail() ? `<div class=\"info-card\">\\uD83D\\uDCE7 ${_esc(this._config.email_recipient || this._centralRecipient || (this._lang === 'pl' ? 'Odbiorca z ustawień HA Tools Email' : 'Recipient from the HA Tools Email settings'))}</div>"
+ ],
+ [
+  "          ${this._lang === 'pl' ? 'ℹ️ Wysyła email bezpośrednio przez ha_tools_email (centralna konfiguracja). Nie wymaga osobnych automatyzacji.' : 'ℹ️ Sends email directly via ha_tools_email (central config). No separate automations required.'}\n        </div>",
+  "          ${this._lang === 'pl' ? 'ℹ️ Wysyła e-mail przez integrację HA Tools Email z jej ustawieniami poczty. Nie wymaga osobnych automatyzacji.' : 'ℹ️ Sends the e-mail through the HA Tools Email integration with its mail settings. No separate automations required.'}\n        </div>` : this._renderSmtpSection()}"
+ ],
+ [
+  "                ${this._pollingEnabled ? (this._lang === 'pl' ? '🟢 Aktywne — sprawdzanie co ' : '🟢 Active — checking every ') + this._pollingIntervalSec + 's' : (this._lang === 'pl' ? '⚫ Wyłączone' : '⚫ Disabled')}",
+  "                ${this._pollingEnabled ? (this._lang === 'pl' ? '🟢 Aktywne — sprawdzanie co ' : '🟢 Active — checking every ') + (this._pollingIntervalSec < 60 ? this._pollingIntervalSec + ' s' : (this._pollingIntervalSec / 60) + ' min') : (this._lang === 'pl' ? '⚫ Wyłączone' : '⚫ Disabled')}"
  ],
  [
   "                ${[30,60,120,300].map(s => `<option value=\"${s}\" ${this._pollingIntervalSec === s ? 'selected' : ''}>${s < 60 ? s + 's' : (s/60) + 'min'}</option>`).join('')}",

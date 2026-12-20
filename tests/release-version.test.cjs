@@ -22,7 +22,7 @@ test(`release ${VERSION}: Log Email source, manifest, bundle, README and CHANGEL
   assert.match(read('README.md'), new RegExp(`\\| \`ha-log-email\` — Log Email \\| ${VERSION.replace(/\./g, '\\.')} \\|`));
   assert.match(read('README.md'), /\| `ha-smart-reports` — Smart Reports \| 4\.4\.2 \|/);
   const changelog = read('CHANGELOG.md');
-  assert.ok(changelog.indexOf(`## ${VERSION} (Unreleased)`) > 0 && changelog.indexOf(`## ${VERSION} (Unreleased)`) < changelog.indexOf('## 4.10.2 (2026-12-07)'));
+  assert.ok(changelog.indexOf(`## ${VERSION} (2026-12-20)`) > 0 && changelog.indexOf(`## ${VERSION} (2026-12-20)`) < changelog.indexOf('## 4.10.2 (2026-12-07)'));
   assert.match(changelog.slice(0, changelog.indexOf('## 4.10.2')), /Smart Reports card 4\.4\.2/);
   assert.match(changelog.slice(0, changelog.indexOf('## 4.10.2')), /card layout 1\.0\.4/);
 });

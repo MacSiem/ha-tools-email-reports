@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT
  * HA Tools Email Reports bundle v4.10.3
  * ha-energy-email.js — MacSiem/ha-tools-email-reports/ha-energy-email.js v4.9.7 sha256:a5648ee3a5531599757063b07ba334dc71d143a3c6d047c9c0540207e35b4562
- * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.10.3 sha256:574869240dcf1ae97212038d8180ebbeaec65100994e9a61968a8d7fd0912a52
+ * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.10.3 sha256:e0ea96e5f87ccee5fec7d7b01465115f1897a2e49c94a47a9de44e86cde8f16b
  * ha-smart-reports.js — MacSiem/ha-smart-reports/ha-smart-reports.js v4.4.2 sha256:4751dc199c0599fd084b013f03872262294013ea5d9ced42e2c54fc8d6a3ee35
  */
 (function() {
@@ -1852,7 +1852,10 @@ dialog[data-send-confirm] .btn:disabled{opacity:.5;cursor:default}
 dialog[data-send-confirm] .btn:focus-visible,dialog[data-send-confirm] input:focus-visible{outline:2px solid var(--primary-color,#03a9f4);outline-offset:2px}
 .toast{position:fixed;inset-inline-start:50%;inset-block-end:24px;z-index:10;max-inline-size:min(calc(100vw - 32px),520px);box-sizing:border-box;transform:translate(-50%,90px);opacity:0;pointer-events:none;padding:12px 16px;border-radius:12px;background:#101828;color:#fff;font-size:14px;line-height:1.45;overflow-wrap:anywhere;transition:.22s}
 .toast.show{transform:translate(-50%,0);opacity:1}.toast.error{background:var(--error-color,#db4437)}
-@media (prefers-reduced-motion:reduce){.toast{transition:none}}`;
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+/* 4.10.3: below 240 px the layout drops the second part of the line; a missing entity then shows its short warning there
+   instead of the value, so a narrow Button or Tile never reads "4 errors" next to an unexplained amber tint (as in Smart Reports). */
+@container (max-width:239px){[data-log-missing] .hat-l .hat-l-line .hat-l-value{display:none}[data-log-missing] .hat-l[data-variant] .hat-l-line .hat-l-secondary{display:inline}[data-log-missing] .hat-l .hat-l-line .hat-l-secondary::before{content:none}}`;
 
 // W3: adapt Device Health's container-local native records to the existing log tables.
 // Move original value nodes only; disclosure and width changes never read or send.
@@ -2799,6 +2802,7 @@ class HALogEmail extends HTMLElement {
       summary = { ...summary, ...(this._layout?.variant === 'compact' ? { notice: notice.long } : { secondary: notice.short }), state: 'warn',
         tooltip: [notice.long, summary.tooltip].filter(Boolean).join(' · ') };
     }
+    host.toggleAttribute('data-log-missing', missing.length > 0);
     const html = LOG_LAYOUT_API.renderSummary(this._layout, summary, _esc);
     if (html !== this._lastSmallHtml) {
       const active = root.activeElement, focusAction = active?.dataset?.hatAction, focusOpen = active?.hasAttribute?.('data-hat-open');

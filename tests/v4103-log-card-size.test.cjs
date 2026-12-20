@@ -26,7 +26,16 @@ const MENU_RENAMES = [
 // The 4.10.3 kit fixes (tests/helpers/kit-fixes-4103.cjs) are applied the same way.
 // So are the SR-3 module and notice changes (the module's own wording and Compact notice).
 const { KIT_FIXES, KIT_SOURCE_FIXES, SR3_SOURCE_FIXES } = require('./helpers/kit-fixes-4103.cjs');
-const before = [...MENU_RENAMES, ...KIT_FIXES, ...KIT_SOURCE_FIXES, ...SR3_SOURCE_FIXES].reduce((text, [from, to]) => {
+// EMR-1: a narrow Button or Tile with a missing entity shows the short warning instead of the value
+// (marker attribute plus one container rule; tests/v4103-log-missing-narrow.test.cjs).
+const EMR1_FIXES = [
+  ['@media (prefers-reduced-motion:reduce){.toast{transition:none}}`;', `@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+/* 4.10.3: below 240 px the layout drops the second part of the line; a missing entity then shows its short warning there
+   instead of the value, so a narrow Button or Tile never reads "4 errors" next to an unexplained amber tint (as in Smart Reports). */
+@container (max-width:239px){[data-log-missing] .hat-l .hat-l-line .hat-l-value{display:none}[data-log-missing] .hat-l[data-variant] .hat-l-line .hat-l-secondary{display:inline}[data-log-missing] .hat-l .hat-l-line .hat-l-secondary::before{content:none}}\`;`],
+  ['    const html = LOG_LAYOUT_API.renderSummary(this._layout, summary, _esc);\n    if (html !== this._lastSmallHtml) {', "    host.toggleAttribute('data-log-missing', missing.length > 0);\n    const html = LOG_LAYOUT_API.renderSummary(this._layout, summary, _esc);\n    if (html !== this._lastSmallHtml) {"],
+];
+const before = [...MENU_RENAMES, ...KIT_FIXES, ...KIT_SOURCE_FIXES, ...SR3_SOURCE_FIXES, ...EMR1_FIXES].reduce((text, [from, to]) => {
   assert.equal(text.split(from).length, 2, `one ${from} in ${BEFORE_COMMIT}`);
   return text.replace(from, () => to);
 }, execFileSync('git', ['show', `${BEFORE_COMMIT}:ha-log-email.js`], { cwd: ROOT, encoding: 'utf8' }));

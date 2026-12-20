@@ -1,7 +1,7 @@
 /* GENERATED FILE — DO NOT EDIT
  * HA Tools Email Reports bundle v4.10.3
  * ha-energy-email.js — MacSiem/ha-tools-email-reports/ha-energy-email.js v4.9.7 sha256:a5648ee3a5531599757063b07ba334dc71d143a3c6d047c9c0540207e35b4562
- * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.10.3 sha256:e0ea96e5f87ccee5fec7d7b01465115f1897a2e49c94a47a9de44e86cde8f16b
+ * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.10.3 sha256:2f91dd9739d459689c78acc20a5edc071570b4687cfb63f2540f123c6c06a738
  * ha-smart-reports.js — MacSiem/ha-smart-reports/ha-smart-reports.js v4.4.2 sha256:4751dc199c0599fd084b013f03872262294013ea5d9ced42e2c54fc8d6a3ee35
  */
 (function() {
@@ -2579,7 +2579,7 @@ class HALogEmail extends HTMLElement {
   // from the schedule controller, which requests its own re-render on change.
   _scheduleLiveSignature() {
     const states = this._hass?.states || {};
-    return JSON.stringify([this._hasHaToolsEmail(),
+    return JSON.stringify([this._hasHaToolsEmail(), this._mailUnset(),
       ...['daily', 'weekly'].map(c => { const entity = states['automation.ha_tools_log_email_' + c]; return entity ? String(entity.state) : null; })]);
   }
 
@@ -3239,6 +3239,12 @@ class HALogEmail extends HTMLElement {
     return !!this._hass?.services?.ha_tools_email?.send;
   }
 
+  // 4.10.3: the integration is there but its mail settings are not (its smtp_configured sensor is off):
+  // a send could only fail, so the card says so and keeps the send buttons off.
+  _mailUnset() {
+    return this._hasHaToolsEmail() && logEntityValues(this._hass).smtp === false;
+  }
+
   // UI context may expire before the raw service promise settles. Keep the
   // shared request lock until settlement, even after discarding its UI result.
   _invalidateEmailResults() {
@@ -3354,17 +3360,18 @@ class HALogEmail extends HTMLElement {
 
   _renderSmtpSection() {
     if (this._hasHaToolsEmail()) {
-      const statusBadge = this._renderEmailResult(this._smtpStatus);
-      return '<div class="smtp-section">' +
+      const statusBadge = this._renderEmailResult(this._smtpStatus), unset = this._mailUnset(), pl = this._lang === 'pl';
+      const link = pl ? '<b><a href="/config/integrations/integration/ha_tools_email">Ustawieniach \u2192 Urz\u0105dzenia oraz us\u0142ugi \u2192 HA Tools Email \u2192 Konfiguruj</a></b>' : '<b><a href="/config/integrations/integration/ha_tools_email">Settings \u2192 Devices &amp; services \u2192 HA Tools Email \u2192 Configure</a></b>';
+      return '<div class="smtp-section' + (unset ? ' smtp-missing' : '') + '">' +
         '<div class="smtp-header">' +
           '<span class="smtp-icon">\u2709\uFE0F</span>' +
           '<div>' +
-            '<div class="smtp-title">' + (this._lang === 'pl' ? 'HA Tools Email dostępne' : 'HA Tools Email available') + '</div>' +
-            '<div class="smtp-sub">' + (this._lang === 'pl' ? 'Ustawienia poczty zmienisz w <b><a href="/config/integrations/integration/ha_tools_email">Ustawieniach \u2192 Urz\u0105dzenia oraz us\u0142ugi \u2192 HA Tools Email \u2192 Konfiguruj</a></b>' : 'Change the mail settings in <b><a href="/config/integrations/integration/ha_tools_email">Settings \u2192 Devices &amp; services \u2192 HA Tools Email \u2192 Configure</a></b>') + '</div>' +
+            '<div class="smtp-title">' + (unset ? (pl ? 'Poczta nie jest skonfigurowana' : 'Mail is not set up') : (pl ? 'HA Tools Email dostępne' : 'HA Tools Email available')) + '</div>' +
+            '<div class="smtp-sub">' + (unset ? (pl ? 'Ustaw serwer poczty w ' : 'Set up the mail server in ') : (pl ? 'Ustawienia poczty zmienisz w ' : 'Change the mail settings in ')) + link + (unset ? (pl ? ', zanim wyślesz raport.' : ' before you send a report.') : '') + '</div>' +
           '</div>' +
         '</div>' +
         '<div class="smtp-actions">' +
-          '<button class="send-btn" id="btn-smtp-test" aria-label="' + (this._lang === 'pl' ? 'Wyślij email testowy' : 'Send test email') + '" style="width:auto;padding:8px 16px" ' + (this._emailRequest || !this._emailAllowed() ? 'disabled' : '') + '>' +
+          '<button class="send-btn" id="btn-smtp-test" aria-label="' + (this._lang === 'pl' ? 'Wyślij email testowy' : 'Send test email') + '" style="width:auto;padding:8px 16px" ' + (this._emailRequest || !this._emailAllowed() || unset ? 'disabled' : '') + '>' +
             (this._smtpTesting ? (this._lang === 'pl' ? '\u23F3 Wysyłam...' : '\u23F3 Sending...') : (this._lang === 'pl' ? '\u{1F4E8} Wyślij test' : '\u{1F4E8} Send test')) +
           '</button>' +
           statusBadge +
@@ -3909,11 +3916,11 @@ class HALogEmail extends HTMLElement {
             ? (pl ? ['Poprzedni pełny dzień', 'Poprzedni pełny tydzień od poniedziałku', 'Poprzedni pełny miesiąc'] : ['Previous completed day', 'Previous completed ISO week', 'Previous completed month'])[i]
             : (pl ? ['Ostatnie 24 godziny', 'Ostatnie 7 dni', 'Ostatnie 30 dni'] : ['Last 24 hours', 'Last 7 days', 'Last 30 days'])[i];
           const label = (pl ? ['Wyślij raport dzienny', 'Wyślij raport tygodniowy', 'Wyślij raport miesięczny'] : ['Send daily report', 'Send weekly report', 'Send monthly report'])[i];
-          return `<div class="send-card"><div class="send-title">${title}</div><div class="send-desc">${scope}</div><button class="send-btn" id="btn-send-${cadence}" aria-label="${label}" ${this._emailRequest || !this._emailAllowed() || !this._hasHaToolsEmail() ? 'disabled' : ''}>${label}</button></div>`;
+          return `<div class="send-card"><div class="send-title">${title}</div><div class="send-desc">${scope}</div><button class="send-btn" id="btn-send-${cadence}" aria-label="${label}" ${this._emailRequest || !this._emailAllowed() || !this._hasHaToolsEmail() || this._mailUnset() ? 'disabled' : ''}>${label}</button></div>`;
         }).join('')}</div>
         ${sendStatusHTML}
         <div class="section-header" style="margin-top:16px">${this._t.recipient}</div>
-        ${this._hasHaToolsEmail() ? `<div class="info-card">\uD83D\uDCE7 ${_esc(this._config.email_recipient || this._centralRecipient || (this._lang === 'pl' ? 'Odbiorca z ustawień HA Tools Email' : 'Recipient from the HA Tools Email settings'))}</div>
+        ${this._hasHaToolsEmail() && !this._mailUnset() ? `<div class="info-card">\uD83D\uDCE7 ${_esc(this._config.email_recipient || this._centralRecipient || (this._lang === 'pl' ? 'Odbiorca z ustawień HA Tools Email' : 'Recipient from the HA Tools Email settings'))}</div>
         <div class="info-note" style="margin-top:8px">
           ${this._lang === 'pl' ? 'ℹ️ Wysyła e-mail przez integrację HA Tools Email z jej ustawieniami poczty. Nie wymaga osobnych automatyzacji.' : 'ℹ️ Sends the e-mail through the HA Tools Email integration with its mail settings. No separate automations required.'}
         </div>` : this._renderSmtpSection()}

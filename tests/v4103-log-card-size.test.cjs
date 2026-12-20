@@ -127,7 +127,8 @@ test('4.10.3 removes only unused Log Email style rules, proven on every render o
   const reviewed = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/v4103-log-removed-css.json'), 'utf8')).rules;
   if (process.env.WRITE_V4103_FIXTURE) fs.writeFileSync(path.join(__dirname, 'fixtures/v4103-log-removed-css.json'), JSON.stringify({ before: BEFORE_COMMIT, rules: [...removed.values()] }, null, 1) + '\n');
   else assert.deepEqual([...removed.values()], reviewed, 'reviewed removal set');
-  assert.ok(after.length < before.length - 15000, `bytes ${before.length} -> ${after.length}`);
+  // 15.8 kB of rules removed; EMR-1 / EMR-2 (narrow missing-entity line, unset-mail notice) added about 1.3 kB of code.
+  assert.ok(after.length < before.length - 14000, `bytes ${before.length} -> ${after.length}`);
 });
 
 test('the proof fails when a removed rule is used or a kept rule changes (negative)', () => {

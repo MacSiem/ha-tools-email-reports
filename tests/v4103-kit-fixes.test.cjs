@@ -53,3 +53,14 @@ test('the bundle carries Smart Reports 4.4.2 with its kit fixes', () => {
   assert.match(bundle, /Energy is not configured\. Set it up in Settings → Dashboards → Energy/);
   assert.match(bundle, /The HA Tools Email integration is not installed\. It adds the calendar report/);
 });
+
+// Smart Reports 4.4.2 c00f9c2 (SR-4, SR-5, SR-7, SR-8 and the export anomaly mark) reaches the bundle.
+test('the bundle carries the Smart Reports 4.4.2 c00f9c2 fixes', () => {
+  const bundle = read('ha-tools-email-reports.js');
+  assert.match(bundle, /Hours with a negative counter step are left out as anomalies/, 'SR-4');
+  assert.match(bundle, /anomaly_hours/, 'SR-4 export');
+  assert.match(bundle, /_setBreakableName\(node, value\)/, 'SR-5');
+  assert.match(bundle, /Selected energy statistic is missing or unusable\./, 'SR-7');
+  assert.match(bundle, /HA Tools Email is not responding or is turned off — turn it on under Settings → Devices & services\./, 'SR-8');
+  assert.match(bundle, /type:'ha_tools_email\/subscribe_analysis_updates'/, 'SR-8 detection');
+});

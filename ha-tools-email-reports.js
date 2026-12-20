@@ -2,7 +2,7 @@
  * HA Tools Email Reports bundle v4.10.3
  * ha-energy-email.js — MacSiem/ha-tools-email-reports/ha-energy-email.js v4.9.7 sha256:a5648ee3a5531599757063b07ba334dc71d143a3c6d047c9c0540207e35b4562
  * ha-log-email.js — MacSiem/ha-tools-email-reports/ha-log-email.js v4.10.3 sha256:2f91dd9739d459689c78acc20a5edc071570b4687cfb63f2540f123c6c06a738
- * ha-smart-reports.js — MacSiem/ha-smart-reports/ha-smart-reports.js v4.4.2 sha256:4751dc199c0599fd084b013f03872262294013ea5d9ced42e2c54fc8d6a3ee35
+ * ha-smart-reports.js — MacSiem/ha-smart-reports/ha-smart-reports.js v4.4.2 sha256:494b50fdefa0035ea599b5a5171b10ab7af1fe3a37dad0c3cb4f81165767270a
  */
 (function() {
 // Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.4 SHA256 d20f816edec8c73720bcc5c4726f1997be417d1387d1d00f165248f4156010bd
@@ -5737,6 +5737,12 @@ function createTariffHostV3({ card, kind, createModel, legacyProfile, createSett
     "Devices": "Urządzenia",
     "Costs": "Koszty",
     "Partial history — recorded values only.": "Niepełna historia — tylko zarejestrowane wartości.",
+    "HA Tools Email is not responding or is turned off — turn it on under Settings → Devices & services.": "HA Tools Email nie odpowiada lub jest wyłączony — włącz go w Ustawieniach → Urządzenia i usługi.",
+    "Anomaly": "Anomalia",
+    "excluded": "pominięto",
+    "Hours with a negative counter step are left out as anomalies.": "Godziny z ujemnym przyrostem licznika pominięto jako anomalie.",
+    "Selected energy statistic is missing or unusable.": "Wybrana statystyka energii nie istnieje lub jest nieużyteczna.",
+    "Check that the entity exists, records long-term statistics with a total in kWh, Wh or MWh, or choose another source in Settings → Dashboards → Energy.": "Sprawdź, czy encja istnieje i zapisuje statystyki długoterminowe z sumą w kWh, Wh lub MWh, albo wybierz inne źródło w Ustawieniach → Panele → Energia.",
     "Today starts reporting after its first completed hour.": "Raport dzisiejszy pojawi się po pierwszej zakończonej godzinie.",
     "Recorded energy by device": "Zarejestrowana energia urządzeń",
     "Recorded consumption by day": "Zarejestrowane zużycie po dniach",
@@ -5872,6 +5878,7 @@ function createTariffHostV3({ card, kind, createModel, legacyProfile, createSett
     "missing_statistics": "brak statystyk",
     "incomplete_period": "niepełny okres",
     "missing_metadata": "brak metadanych",
+    "negative_change": "ujemny przyrost licznika (anomalia)",
     "missing_rate": "brak stawki",
     "unsupported": "nieobsługiwane",
     "incompatible_energy_metadata": "niezgodne metadane energii",
@@ -5912,6 +5919,7 @@ function createTariffHostV3({ card, kind, createModel, legacyProfile, createSett
       ready: 'complete', no_data: 'no data', unsupported_unit: 'unsupported unit', missing_statistics: 'missing statistics', incomplete_period: 'incomplete period',
       missing_metadata: 'missing metadata', incompatible_energy_metadata: 'incompatible energy metadata', incompatible_currency_metadata: 'incompatible currency metadata',
       invalid_bucket: 'invalid interval', outside_requested_window: 'outside the selected range', missing_change: 'missing change data', invalid_relationship: 'invalid device relationship',
+      negative_change: 'negative counter step (anomaly)',
       nested_parent_missing: 'parent device source missing', missing_currency: 'missing currency', energy_data_unavailable: 'energy data unavailable' })[text] || (text === 'day_suffix' ? 'd' : text);
   }
 
@@ -6302,7 +6310,7 @@ function createExportDialog(options) {
 }
 // END HA TOOLS EXPORT V3
 
-  // BEGIN SMART REPORTS EXPORT V3 source-sha256=570a233a9854b836d86500788946f6c3c4a2dbe6601cd5d2393e9e9f6fcfb1c1
+  // BEGIN SMART REPORTS EXPORT V3 source-sha256=4f3e1a5e1fbf68c7c4428af1f7e211f0d322748e1b8f05fafc84e4cd72028c0b
 // Smart Reports reviewed export boundary. Pure schema-directed projection;
 // never traverse unknown input keys, arbitrary config, profiles or raw errors.
 function projectSmartReportV3(report, includePrivate = false) {
@@ -6321,7 +6329,7 @@ function projectSmartReportV3(report, includePrivate = false) {
   const status = choice(['ready','partial','no_data','idle','loading','not_configured','unsupported','permission_denied','error','invalid','noncomparable','unavailable','unknown']);
   const reason = choice(['request_failed','loading','not_configured','no_data','missing_statistics','missing_rate','missing_currency','energy_data_unavailable',
     'currency_mismatch','partial_cost','unsupported_source','partial_energy','incompatible_energy_metadata','incompatible_currency_metadata',
-    'invalid_bucket','outside_requested_window','missing_change','incomplete_coverage','historical_flat_rate_unavailable',
+    'invalid_bucket','outside_requested_window','missing_change','negative_change','missing_metadata','incomplete_coverage','historical_flat_rate_unavailable',
     'tariff_authority_unavailable','tariff_unconfirmed','invalid_profile','invalid_root_sources','nonaligned_window','nonaligned_boundary',
     'invalid_measurement','nonfinite_measurement','missing_measurement','invalid_timestamp','outside_validity','ambiguous_rules','mixed_rate_bucket',
     'nonfinite_cost','invalid_coverage','overlapping_measurement','nonfinite_total','ambiguous_local_cutoff','nonexistent_local_cutoff',
@@ -6342,7 +6350,7 @@ function projectSmartReportV3(report, includePrivate = false) {
   const source = {statistic_id:identity,label,role:choice(['total','cost','device','priced_energy']),value:number,recorded_value:number,coverage,unit,status,provenance,included_in_stat:identity,reason};
   const total = {label,status,value:number,unit,source_statistic_ids:[identity]};
   const subtotal = {value:number,unit,status,...fields('sources_with_data complete_sources configured_sources',number),source_statistic_ids:[identity]};
-  const day = {start:stamp,end:stamp,value:number,recorded_value:number,unit,status,observed_source_hours:number,expected_source_hours:number};
+  const day = {start:stamp,end:stamp,value:number,recorded_value:number,unit,status,observed_source_hours:number,expected_source_hours:number,anomaly_hours:number};
   const measuredBySource = (value, owner) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     // Dynamic map keys are restricted to this record's explicit source IDs.
@@ -7993,7 +8001,7 @@ function createSmartCalendarAccessV53({card,guard,onChange=()=>{},onInvalidate=(
    // ACK first, then reconfirm the current actor's grants. Control events contain no report data.
    if(!ack){if(!await subscribe(e)||!current(e))return;grant=envelope(await guard.call(token,{type:'ha_tools_email/feature_capabilities'}));if(!current(e))return;}
    view=grant;emit();
-  }catch(error){if(current(e)){view={status:error?.code==='unknown_command'?'unsupported':['unauthorized','not_allowed'].includes(error?.code)?'denied':'error',revision:null,analysis:null};onInvalidate();emit();}}
+  }catch(error){if(current(e)){view={status:error?.code==='unknown_command'?'unsupported':['unauthorized','not_allowed'].includes(error?.code)?'denied':'error',code:error?.code,revision:null,analysis:null};onInvalidate();emit();}}
   finally{if(raw===lane)raw=null;if(pending)void pump();}
  }
  function start(){if(!enabled){enabled=true;authority=guard.subscribe(()=>{if(enabled)observe();});wire=guard.subscribeWire(()=>{if(enabled)void pump();});}observe();if(pending)void pump();}
@@ -8034,7 +8042,7 @@ function createSmartAnalysisHostV53({card,initialSelection={}}) {
   for(const [key,en,pl]of [['overview','Summary','Podsumowanie'],['comparison','Comparison','Porównanie'],['rates','Rates and costs','Stawki i koszty']]){const b=root.ownerDocument.createElement('button');b.type='button';b.className='action';b.dataset.analysisAction='section';b.dataset.analysisValue=key;b.setAttribute('aria-pressed',String(section===key));b.textContent=text(en,pl);nav.append(b);}for(const format of ['csv','json']){let b=exportButtons.get(format);if(!b){b=root.ownerDocument.createElement('button');b.type='button';b.className='action';b.dataset.smartCalendarExport=format;b.addEventListener('click',()=>card._downloadExport(format));exportButtons.set(format,b);}b.disabled=state.status!=='ready';b.textContent=text('Export ','Eksport ')+format.toUpperCase();nav.append(b);}root.append(nav);
   const body=root.ownerDocument.createElement('div');
   if(state.status==='ready')body.innerHTML=view.markup(state.snapshot,{...selection,...options,section});
-  else{const p=root.ownerDocument.createElement('p');p.setAttribute('role','status');p.textContent=state.status==='error'?(state.error==='unknown_command'?card._emailBackendText(true):state.error==='energy_not_configured'?(card._hass?.user?.is_admin===true?text('Energy is not configured. Set it up in Settings → Dashboards → Energy and add your grid consumption.','Energia nie jest skonfigurowana. Skonfiguruj ją w Ustawieniach → Panele → Energia i dodaj zużycie z sieci.'):text('Energy is not configured. Ask an administrator to set it up.','Energia nie jest skonfigurowana. Poproś administratora o jej skonfigurowanie.')):text('Calendar analysis unavailable. Access or the server response could not be confirmed.','Analiza kalendarzowa niedostępna. Nie potwierdzono dostępu lub odpowiedzi serwera.')):text('Loading calendar analysis…','Ładowanie analizy kalendarzowej…');body.append(p);if(state.status==='error'&&state.error==='energy_not_configured'&&card._hass?.user?.is_admin===true){const link=root.ownerDocument.createElement('a');link.className='fixed-link';link.href='/config/energy';link.textContent=text('Open Energy configuration','Otwórz konfigurację energii');body.append(link);}if(state.status==='error'&&state.error==='energy_not_configured'){const details=root.ownerDocument.createElement('details'),summary=root.ownerDocument.createElement('summary'),note=root.ownerDocument.createElement('p');details.dataset.analysisDiagnostics='';summary.textContent=text('Data details','Szczegóły danych');note.textContent=text('No grid import meter is configured.','Nie skonfigurowano licznika importu z sieci.');details.append(summary,note);body.append(details);}}root.append(body);
+  else{const p=root.ownerDocument.createElement('p');p.setAttribute('role','status');p.textContent=state.status==='error'?(state.error==='unknown_command'?card._emailBackendText(true):card._backendDown(state.error)?card._backendDownText():state.error==='energy_not_configured'?(card._hass?.user?.is_admin===true?text('Energy is not configured. Set it up in Settings → Dashboards → Energy and add your grid consumption.','Energia nie jest skonfigurowana. Skonfiguruj ją w Ustawieniach → Panele → Energia i dodaj zużycie z sieci.'):text('Energy is not configured. Ask an administrator to set it up.','Energia nie jest skonfigurowana. Poproś administratora o jej skonfigurowanie.')):text('Calendar analysis unavailable. Access or the server response could not be confirmed.','Analiza kalendarzowa niedostępna. Nie potwierdzono dostępu lub odpowiedzi serwera.')):text('Loading calendar analysis…','Ładowanie analizy kalendarzowej…');body.append(p);if(state.status==='error'&&state.error==='energy_not_configured'&&card._hass?.user?.is_admin===true){const link=root.ownerDocument.createElement('a');link.className='fixed-link';link.href='/config/energy';link.textContent=text('Open Energy configuration','Otwórz konfigurację energii');body.append(link);}if(state.status==='error'&&state.error==='energy_not_configured'){const details=root.ownerDocument.createElement('details'),summary=root.ownerDocument.createElement('summary'),note=root.ownerDocument.createElement('p');details.dataset.analysisDiagnostics='';summary.textContent=text('Data details','Szczegóły danych');note.textContent=text('No grid import meter is configured.','Nie skonfigurowano licznika importu z sieci.');details.append(summary,note);body.append(details);}}root.append(body);
   const retry=root.ownerDocument.createElement('button');retry.type='button';retry.className='action';retry.dataset.analysisAction='retry';retry.textContent=text('Retry','Ponów');root.append(retry);
   const nextCalendar=root.querySelector('[data-analysis-calendar-options]');if(nextCalendar)nextCalendar.open=calendarOpen;
   if(saved){const next=[...root.querySelectorAll('[data-analysis-action]')].find(e=>e.dataset.analysisAction===saved.action&&e.dataset.analysisValue===saved.value);if(next){if(saved.draft!==null&&next.matches('input'))next.value=saved.draft;next.focus({preventScroll:true});}}
@@ -9830,12 +9838,17 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
     _summarizeSeries(series, metadata, window, role, expectedCurrency) {
       const complete = this._summarizeCompleteSeries(series, metadata, window, role, expectedCurrency);
       const result = { ...complete, recorded_value: null, coverage: null };
-      if (!['ready', 'partial', 'no_data'].includes(complete.status)) return result;
+      // A negative counter step is an anomaly of that hour only: the hour is left out and counted, the rest is summed.
+      const anomalous = complete.status === 'invalid' && complete.reason === 'negative_change';
+      if (!['ready', 'partial', 'no_data'].includes(complete.status) && !anomalous) return result;
       const start = numericTime(window && window.start); const end = numericTime(window && window.end);
       if (start === null || end === null || end < start) return result;
       const buckets = (Array.isArray(series) ? series : []).map(bucket => ({ start: numericTime(bucket.start), end: numericTime(bucket.end), change: bucket.change })).sort((a, b) => a.start - b.start);
-      if (buckets.some((bucket, index) => bucket.start === null || bucket.end === null || bucket.end <= bucket.start || (index > 0 && bucket.start < buckets[index - 1].end) || (bucket.change != null && (typeof bucket.change !== 'number' || !Number.isFinite(bucket.change) || (role !== 'cost' && bucket.change < 0))))) return result;
-      const observed = buckets.filter(bucket => bucket.start >= start && bucket.end <= end && typeof bucket.change === 'number');
+      if (buckets.some((bucket, index) => bucket.start === null || bucket.end === null || bucket.end <= bucket.start || (index > 0 && bucket.start < buckets[index - 1].end) || (bucket.change != null && (typeof bucket.change !== 'number' || !Number.isFinite(bucket.change))))) return result;
+      const isAnomaly = bucket => role !== 'cost' && typeof bucket.change === 'number' && bucket.change < 0;
+      const inWindow = buckets.filter(bucket => bucket.start >= start && bucket.end <= end);
+      const observed = inWindow.filter(bucket => typeof bucket.change === 'number' && !isAnomaly(bucket));
+      if (anomalous) result.anomaly_hours = inWindow.filter(isAnomaly).reduce((hours, bucket) => hours + (bucket.end - bucket.start) / 3600000, 0);
       let value = observed.reduce((sum, bucket) => sum + bucket.change, 0);
       const unit = this._metadataUnit(metadata);
       if (role !== 'cost') value *= unit === 'Wh' ? 0.001 : (unit === 'MWh' ? 1000 : 1);
@@ -9846,7 +9859,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
 
     _summarizeCompleteSeries(series, metadata, window, role, expectedCurrency) {
       const unit = this._metadataUnit(metadata);
-      if (!metadata || metadata.has_sum !== true) return { status: 'unsupported', value: null, unit };
+      if (!metadata || metadata.has_sum !== true) return { status: 'unsupported', value: null, unit, reason: !metadata ? 'missing_metadata' : 'incompatible_energy_metadata' };
       const unitClass = metadata.unit_class == null ? null : String(metadata.unit_class);
       if (role !== 'cost' && (!ENERGY_UNITS.has(unit) || (unitClass !== null && unitClass !== 'energy'))) return { status: 'unsupported', value: null, unit, reason: 'incompatible_energy_metadata' };
       if (role === 'cost' && (!unit || (unitClass !== null && unitClass !== 'currency') || typeof expectedCurrency !== 'string' || unit !== expectedCurrency)) return { status: 'unsupported', value: null, unit, reason: 'incompatible_currency_metadata' };
@@ -9866,7 +9879,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       }
       if (effectiveBuckets.some((bucket) => bucket.change === undefined || bucket.change === null)) return { status: 'partial', value: null, unit: normalizedUnit, reason: 'missing_change' };
       if (effectiveBuckets.some((bucket) => typeof bucket.change !== 'number' || !Number.isFinite(bucket.change))) return { status: 'invalid', value: null, unit: normalizedUnit };
-      if (role !== 'cost' && effectiveBuckets.some((bucket) => bucket.change < 0)) return { status: 'invalid', value: null, unit: normalizedUnit };
+      if (role !== 'cost' && effectiveBuckets.some((bucket) => bucket.change < 0)) return { status: 'invalid', value: null, unit: normalizedUnit, reason: 'negative_change' };
       for (let index = 1; index < effectiveBuckets.length; index += 1) {
         if (effectiveBuckets[index].start < effectiveBuckets[index - 1].end) return { status: 'invalid', value: null, unit: normalizedUnit };
         if (effectiveBuckets[index].start - effectiveBuckets[index - 1].end > 1000) return { status: 'partial', value: null, unit: normalizedUnit };
@@ -10069,7 +10082,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
         if (firstHour > start) unmeasuredIntervals.push(boundary(start, firstHour));
         if (lastHour < end) unmeasuredIntervals.push(boundary(lastHour, end));
       }
-      const common = new Map(), fatal = new Map(), ids = roots.map(s => s.statistic_id);
+      const common = new Map(), fatal = new Map(), anomalies = new Set(), ids = roots.map(s => s.statistic_id);
       for (const source of roots) {
         const id = source.statistic_id, md = metadata[id], unit = this._metadataUnit(md);
         if (!md || md.has_sum !== true || !ENERGY_UNITS.has(unit) || (md.unit_class != null && md.unit_class !== 'energy')) { fatal.set(id, 'incompatible_energy_metadata'); continue; }
@@ -10077,9 +10090,11 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
         if (series != null && !Array.isArray(series)) { fatal.set(id, 'invalid_measurement'); continue; }
         const sorted = (series || []).map(b => ({ from: numericTime(b?.start), to: numericTime(b?.end), change: b?.change })).sort((a,b) => a.from - b.from);
         if (sorted.some((b,i) => b.from === null || b.to === null || b.to - b.from !== hour || b.from % hour || b.from < Math.floor(start / hour) * hour || b.to > Math.ceil(end / hour) * hour ||
-          (i && b.from < sorted[i-1].to) || (b.change != null && (typeof b.change !== 'number' || !Number.isFinite(b.change) || b.change < 0)))) { fatal.set(id, 'invalid_measurement'); continue; }
+          (i && b.from < sorted[i-1].to) || (b.change != null && (typeof b.change !== 'number' || !Number.isFinite(b.change))))) { fatal.set(id, 'invalid_measurement'); continue; }
         const factor = unit === 'Wh' ? 0.001 : unit === 'MWh' ? 1000 : 1;
         for (const b of sorted) if (b.from >= firstHour && b.to <= lastHour && typeof b.change === 'number') {
+          // A negative counter step is an anomaly of that hour only: the hour stays unpriced, the others are priced.
+          if (b.change < 0) { anomalies.add(b.from); continue; }
           const kwh = b.change * factor;
           if (!Number.isFinite(kwh)) { fatal.set(id, 'nonfinite_measurement'); break; }
           if (!common.has(b.from)) common.set(b.from, new Map()); common.get(b.from).set(id, kwh);
@@ -10097,7 +10112,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       const records = [];
       for (let from = firstHour; from < lastHour; from += hour) {
         const p = byHour.get(from), available = p?.available === true;
-        const contributions = common.get(from), reason = available ? null : p?.reason || (fatal.size ? [...fatal.values()][0] : 'missing_measurement');
+        const contributions = common.get(from), reason = available ? null : (anomalies.has(from) ? 'negative_change' : p?.reason || (fatal.size ? [...fatal.values()][0] : 'missing_measurement'));
         records.push(Object.freeze({ from: new Date(from).toISOString(), to: new Date(from + hour).toISOString(),
           source_statistic_ids: Object.freeze([...ids]), source_kwh: Object.freeze(measuredByHour.has(from) ? Object.fromEntries(contributions) : {}),
           available, measurement_available: measuredByHour.has(from), reason, kwh: measuredByHour.get(from)?.kwh ?? null, zone: p?.zone ?? null, zones: Object.freeze(p?.zones || []),
@@ -10189,8 +10204,12 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       if(existing?.dataset.language===language){this._featureAccessV53?.observe();return;}
       container.replaceChildren();const section=document.createElement('section');section.dataset.smartAccessView='';section.dataset.language=language;
       const back=document.createElement('button');back.type='button';back.className='action';back.textContent=this._t('Back to reports');back.addEventListener('click',()=>{this._featureAccessV53?.stop();this._activeTab=this._availableTabs().includes(this._lastReportTab)?this._lastReportTab:this._availableTabs()[0]||null;this._tariffGuard?.observe();this._syncTabs();this._scheduleRefresh(true);});section.append(back);
+      // 4.4.2: without the HA Tools Email integration (not installed, or turned off) there is nothing to load; say so instead of an empty section.
+      const down=()=>{this._featureAccessV53?.stop();section.replaceChildren(back,this._stateBlock(this._backendDownText(),'','error','alert'));};
+      if(this._backendMissing()){down();container.append(section);return;}
       const details=document.createElement('details');details.dataset.featureAccessV53='';const summary=document.createElement('summary');summary.textContent=this._t('Access to HA Tools features');details.append(summary);const body=document.createElement('div');body.dataset.featureAccessBody='';details.append(body);section.append(details);container.append(section);
       this._featureAccessV53 ||= createFeatureAccessV53({card:this,guard:this._featureWire()});this._featureAccessV53.mount(details);
+      Promise.resolve(this._hass.connection?.subscribeMessage?.(()=>{},{type:'ha_tools_email/subscribe_analysis_updates'})).then(stop=>typeof stop==='function'&&stop(),error=>{if(this._backendDown(error?.code)&&section.isConnected)down();});
     }
 
     _tariffController() {
@@ -10331,14 +10350,15 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
         const dayEnd = new Date(Math.min(end.getTime(), bounds.end.getTime()));
         if (dayEnd <= dayStart) break;
         const summaries = sources.map(source => {
-          if (!['ready', 'partial', 'no_data'].includes(source.status)) return { status: source.status, recorded_value: null, coverage: null };
+          if (!['ready', 'partial', 'no_data'].includes(source.status) && !(source.status === 'invalid' && source.reason === 'negative_change')) return { status: source.status, recorded_value: null, coverage: null };
           const buckets = (statistics[source.statistic_id] || []).filter(bucket => numericTime(bucket.start) >= dayStart.getTime() && numericTime(bucket.end) <= dayEnd.getTime());
           return this._summarizeSeries(buckets, metadata[source.statistic_id], { start: dayStart, end: dayEnd }, role, expectedCurrency);
         });
         const measured = summaries.filter(source => typeof source.recorded_value === 'number' && Number.isFinite(source.recorded_value));
         const value = measured.reduce((sum, source) => sum + source.recorded_value, 0);
         const complete = sources.length > 0 && summaries.every(source => source.status === 'ready');
-        days.push({ start: dayStart.toISOString(), end: dayEnd.toISOString(), value: complete && Number.isFinite(value) ? value : null, recorded_value: measured.length && Number.isFinite(value) ? value : null, unit: role === 'cost' ? expectedCurrency : 'kWh', status: complete && Number.isFinite(value) ? 'ready' : (measured.length ? 'partial' : 'no_data'), observed_source_hours: summaries.reduce((sum, source) => sum + (source.coverage ? source.coverage.observed_hours : 0), 0), expected_source_hours: sources.length * (dayEnd - dayStart) / 3600000 });
+        const anomalyHours = summaries.reduce((sum, source) => sum + (source.anomaly_hours || 0), 0);
+        days.push({ start: dayStart.toISOString(), end: dayEnd.toISOString(), value: complete && Number.isFinite(value) ? value : null, recorded_value: measured.length && Number.isFinite(value) ? value : null, unit: role === 'cost' ? expectedCurrency : 'kWh', status: complete && Number.isFinite(value) ? 'ready' : (measured.length ? 'partial' : 'no_data'), observed_source_hours: summaries.reduce((sum, source) => sum + (source.coverage ? source.coverage.observed_hours : 0), 0), expected_source_hours: sources.length * (dayEnd - dayStart) / 3600000, ...(anomalyHours > 0 ? { anomaly_hours: anomalyHours } : {}) });
         if (bounds.end >= end) break;
         parts = this._addCalendarDays(parts, 1);
       }
@@ -10564,7 +10584,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       for (const source of rows) {
         const row = document.createElement('div'); row.className = `chart-row${source.depth > 0 ? ' child' : ''}`;
         if (deviceContext) row.dataset.deviceStatistic = source.statistic_id;
-        const name = document.createElement('span'); name.className = 'row-name'; name.textContent = source.label || source.statistic_id;
+        const name = document.createElement('span'); name.className = 'row-name'; this._setBreakableName(name, source.label || source.statistic_id);
         const measured = finite(source); const value = document.createElement('span'); value.textContent = `${this._formatNumber(measured, unit ? 2 : 0)}${unit ? ` ${unit}` : ''}`;
         const track = document.createElement('div'); track.className = 'bar-track';
         const bar = document.createElement('div'); bar.className = 'bar-fill'; bar.style.width = `${maximum > 0 && measured !== null ? Math.max(0, Math.min(100, measured / maximum * 100)) : 0}%`;
@@ -10619,7 +10639,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       const list = document.createElement('div'); list.className = 'daily-list';
       const maximum = Math.max(0, ...days.map(day => day.recorded_value || 0));
       const energy = day => `${this._formatNumber(day.recorded_value, 2)} ${day.unit}`;
-      const coverage = day => `${this._t(day.status === 'ready' ? 'Complete history' : day.status === 'partial' ? 'Partial history' : 'No measurements')} · ${this._formatNumber(day.observed_source_hours, Number.isInteger(day.observed_source_hours) ? 0 : 2)} / ${this._formatNumber(day.expected_source_hours, Number.isInteger(day.expected_source_hours) ? 0 : 2)} ${this._sourceHoursText(day.expected_source_hours)}`;
+      const coverage = day => `${this._t(day.status === 'ready' ? 'Complete history' : day.status === 'partial' ? 'Partial history' : 'No measurements')} · ${this._formatNumber(day.observed_source_hours, Number.isInteger(day.observed_source_hours) ? 0 : 2)} / ${this._formatNumber(day.expected_source_hours, Number.isInteger(day.expected_source_hours) ? 0 : 2)} ${this._sourceHoursText(day.expected_source_hours)}${day.anomaly_hours > 0 ? ` · ${this._t('Anomaly')}: ${this._t('excluded')} ${this._formatNumber(day.anomaly_hours, Number.isInteger(day.anomaly_hours) ? 0 : 2)} h` : ''}`;
       for (const day of days.slice(this._dailyPage * 7, (this._dailyPage + 1) * 7)) {
         const button = document.createElement('button'); button.type = 'button'; button.className = 'action daily-day';
         button.dataset.dailyDay = day.start; button.dataset.availability = day.status; button.setAttribute('aria-pressed', String(day === selected));
@@ -10695,6 +10715,15 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       this._energyViewState = state;
       this._invalidateReviewedExport();
       if (this._scaffoldRendered && this._activeTab === 'energy') this._renderEnergyState();
+    }
+
+    // 4.4.2: a long path-like name ("scene/sensor/schedule") wraps after its slashes, not inside a word;
+    // text content stays the plain name. Only a segment wider than the line still breaks anywhere.
+    _setBreakableName(node, value) {
+      const text = String(value == null ? '' : value);
+      const parts = text.replace(/\//g, '/\u0000').split('\u0000');
+      node.replaceChildren();
+      parts.forEach((part, index) => { if (index > 0) node.appendChild(document.createElement('wbr')); node.appendChild(document.createTextNode(part)); });
     }
 
     _stateBlock(title, detail, className, role, result = className || 'not_checked') {
@@ -10933,6 +10962,11 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
     }
 
     // The calendar needs HA Tools Email: say whether it is missing or only older, and how to get it.
+    // Home Assistant lists loaded integrations: a missing ha_tools_email means not installed or turned off.
+    _backendDown(code) { return ['feature_access_read_failed','energy_analysis_unavailable','analysis_subscription_unavailable'].includes(code); }
+    _backendDownText() { return this._t('HA Tools Email is not responding or is turned off — turn it on under Settings → Devices & services.'); }
+    _backendMissing() { const components = this._hass?.config?.components; return Array.isArray(components) && !components.includes('ha_tools_email'); }
+
     _emailBackendText(analysis) {
       const pl=String(languageOf(this._hass)).startsWith('pl'),installed=(this._hass?.config?.components||[]).includes('ha_tools_email');
       const tail=analysis?(pl?' Samodzielne raporty pozostają dostępne.':' Your standalone reports remain available.'):(pl?' Wybrane statystyki pozostają dostępne.':' Selected statistics remain available.');
@@ -10960,7 +10994,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
         const note=document.createElement('p');note.className='muted';note.textContent=String(languageOf(this._hass)).startsWith('pl')?'Źródła: konfiguracja Energia HA. Dostęp i obliczenia potwierdza HA Tools Email. Wybrane ręcznie statystyki należą do osobnego raportu.':'Sources: HA Energy configuration. HA Tools Email authorizes access and calculates this report. Manually selected statistics belong to the separate report.';if(!this._simpleReport())container.append(note);
         const access=this._calendarAccess().state();
         if(access.status!=='ready'||access.analysis.visible!==true||access.analysis.read!==true){
-          this._calendarHost?.stop();if(this._simpleReport()){this._renderSimpleReport(container,{status:['idle','loading'].includes(access.status)?'loading':'unavailable'},true);return;}const pl=String(languageOf(this._hass)).startsWith('pl');const p=document.createElement('p');p.setAttribute('role','status');p.textContent=access.status==='unsupported'?this._emailBackendText(false):['idle','loading'].includes(access.status)?(pl?'Sprawdzanie dostępu do kalendarza…':'Checking calendar access…'):(pl?'Nie potwierdzono uprawnień do odczytu kalendarza. Sprawdź dostęp i ponów.':'Calendar read permission could not be confirmed. Check access and retry.');container.append(p);const retry=document.createElement('button');retry.type='button';retry.className='action';retry.textContent=pl?'Ponów':'Retry';retry.addEventListener('click',()=>this._calendarAccessGate.refresh());container.append(retry);return;
+          this._calendarHost?.stop();if(this._simpleReport()){this._renderSimpleReport(container,{status:['idle','loading'].includes(access.status)?'loading':'unavailable'},true);return;}const pl=String(languageOf(this._hass)).startsWith('pl');const p=document.createElement('p');p.setAttribute('role','status');p.textContent=access.status==='unsupported'?this._emailBackendText(false):access.status==='error'&&(this._backendMissing()||this._backendDown(access.code))?this._backendDownText():['idle','loading'].includes(access.status)?(pl?'Sprawdzanie dostępu do kalendarza…':'Checking calendar access…'):(pl?'Nie potwierdzono uprawnień do odczytu kalendarza. Sprawdź dostęp i ponów.':'Calendar read permission could not be confirmed. Check access and retry.');container.append(p);const retry=document.createElement('button');retry.type='button';retry.className='action';retry.textContent=pl?'Ponów':'Retry';retry.addEventListener('click',()=>this._calendarAccessGate.refresh());container.append(retry);return;
         }
         const mount=document.createElement('section');mount.dataset.smartCalendar='';container.append(mount);
         this._calendarHost ||= createSmartAnalysisHostV53({card:this});this._calendarHost.mount(mount);return;
@@ -10985,7 +11019,17 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
         if (this._hass?.user?.is_admin === true) { const link = document.createElement('a'); link.className = 'fixed-link'; link.href = '/config/energy'; link.textContent = this._t('Open Energy configuration'); block.appendChild(link); }
         container.appendChild(block); return;
       }
-      if (state.status === 'unsupported') { container.appendChild(this._stateBlock('Recorder statistics are unavailable on this Home Assistant instance.', 'Check recorder support and the selected statistic metadata.', 'error', 'alert')); return; }
+      if (state.status === 'unsupported') {
+        // A reachable recorder with unusable selected statistics is a statistic problem, not a recorder problem.
+        const unusable = (state.total_sources || []).filter(source => source.status === 'unsupported' && ['missing_metadata', 'incompatible_energy_metadata'].includes(source.reason));
+        if (unusable.length > 0) {
+          const block = this._stateBlock('Selected energy statistic is missing or unusable.', 'Check that the entity exists, records long-term statistics with a total in kWh, Wh or MWh, or choose another source in Settings → Dashboards → Energy.', 'error', 'alert');
+          const names = document.createElement('p'); names.className = 'muted'; names.dataset.unusableStatistics = '';
+          names.textContent = unusable.map(source => source.label && source.label !== source.statistic_id ? `${source.label} (${source.statistic_id})` : source.statistic_id).join(', ');
+          block.appendChild(names); container.appendChild(block); return;
+        }
+        container.appendChild(this._stateBlock('Recorder statistics are unavailable on this Home Assistant instance.', 'Check recorder support and the selected statistic metadata.', 'error', 'alert')); return;
+      }
       if (state.status === 'permission_denied') { container.appendChild(this._stateBlock('Your account cannot read the selected statistics.', 'Use an account with recorder statistics access.', 'error', 'alert')); return; }
       if (state.status === 'error') {
         const block = this._stateBlock('Couldn’t load energy statistics.', 'The previous period is not shown as current data.', 'error', 'alert');
@@ -11036,7 +11080,12 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
         reportDetails.addEventListener('toggle', () => { this._deviceReportOpen = reportDetails.open; });
         reportDetails.appendChild(toggle);
       }
-      if (state.status === 'partial') reportTarget.appendChild(this._stateBlock('Partial history — recorded values only.', 'At least one required statistic was missing, invalid, incomplete, or used an incompatible currency.', 'partial', 'status'));
+      if (state.status === 'partial') {
+        const partialBlock = this._stateBlock('Partial history — recorded values only.', 'At least one required statistic was missing, invalid, incomplete, or used an incompatible currency.', 'partial', 'status');
+        // A negative counter step is named as an anomaly of its own hours, not as a failed statistic.
+        if ((state.total_sources || []).some(source => source.reason === 'negative_change' || source.anomaly_hours > 0)) { const anomalyNote = document.createElement('p'); anomalyNote.className = 'muted'; anomalyNote.dataset.anomalyNote = ''; anomalyNote.textContent = this._t('Hours with a negative counter step are left out as anomalies.'); partialBlock.appendChild(anomalyNote); }
+        reportTarget.appendChild(partialBlock);
+      }
       const summary = document.createElement('section'); summary.className = 'summary';
       const recordedTotal = state.recorded_total || {};
       const recordedCost = state.cost?.method === 'configured_tariff' ? {} : state.recorded_cost || {};
@@ -11087,7 +11136,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       if (this._energyView === 'devices' && String(this._deviceQuery || '').trim()) evidence.open = true;
       for (const source of (this._energyView === 'devices' ? this._filteredDevices(evidenceSources) : evidenceSources)) {
         const row = document.createElement('div'); row.className = 'row'; row.dataset.energySource = source.statistic_id;
-        const name = document.createElement('span'); name.className = 'row-name'; const sourceLabel = source.label || source.statistic_id; name.textContent = sourceLabel === source.statistic_id ? source.statistic_id : `${sourceLabel} (${source.statistic_id})`;
+        const name = document.createElement('span'); name.className = 'row-name'; const sourceLabel = source.label || source.statistic_id; this._setBreakableName(name, sourceLabel === source.statistic_id ? source.statistic_id : `${sourceLabel} (${source.statistic_id})`);
         const detail = document.createElement('span'); detail.className = source.status === 'ready' ? 'status-ready' : 'warning'; detail.textContent = source.reason ? `${this._t(source.status)}: ${this._t(source.reason)}` : this._t(source.status);
         row.append(name, detail); evidenceList.appendChild(row);
       }
@@ -11173,7 +11222,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
       }).length;
       const summary = document.createElement('div'); summary.className = 'summary'; summary.append(this._metric('Total automations', String(automations.length)), this._metric('Active', String(active)), this._metric('Disabled', String(disabled)), this._metric('Triggered today', String(triggeredToday))); container.appendChild(summary);
       const heading = document.createElement('h3'); heading.className = 'section'; heading.textContent = this._t('Recent activity'); container.appendChild(heading); const list = document.createElement('div'); list.className = 'list';
-      for (const automation of automations.slice(0, 10)) { const row = document.createElement('div'); row.className = 'row'; const name = document.createElement('span'); name.className = 'row-name'; name.textContent = automation.label; const status = document.createElement('span'); status.textContent = `${this._timeAgo(automation.last_triggered)} · ${this._automationStateText(automation.state)}`; row.append(name, status); list.appendChild(row); }
+      for (const automation of automations.slice(0, 10)) { const row = document.createElement('div'); row.className = 'row'; const name = document.createElement('span'); name.className = 'row-name'; this._setBreakableName(name, automation.label); const status = document.createElement('span'); status.textContent = `${this._timeAgo(automation.last_triggered)} · ${this._automationStateText(automation.state)}`; row.append(name, status); list.appendChild(row); }
       if (automations.length === 0) { const empty = document.createElement('p'); empty.className = 'muted'; empty.textContent = this._t('No automation entities are available.'); list.appendChild(empty); }
       container.appendChild(list);
     }
@@ -11274,7 +11323,7 @@ dialog[data-ha-tools-placement]{box-sizing:border-box;width:min(640px,calc(100vw
           if (source.coverage) for (const [key, unit] of [['observed_hours', 'h'], ['expected_hours', 'h'], ['first_sample', 'UTC'], ['last_sample', 'UTC']]) rows.push([...base, 'energy', `${kind}_${key}`, source.statistic_id, source.label, source.coverage[key], unit, source.status, 'recorder_available_samples', source.included_in_stat, source.reason || '']);
         }
       }
-      for (const day of report.energy.daily || []) rows.push([...base, 'energy', 'recorded_day', '', `${day.start} / ${day.end}`, day.recorded_value, 'kWh', day.status, 'recorder_available_samples', '', `${day.observed_source_hours}/${day.expected_source_hours} source hours`]);
+      for (const day of report.energy.daily || []) rows.push([...base, 'energy', 'recorded_day', '', `${day.start} / ${day.end}`, day.recorded_value, 'kWh', day.status, 'recorder_available_samples', '', `${day.observed_source_hours}/${day.expected_source_hours} source hours${day.anomaly_hours > 0 ? `; anomaly: ${day.anomaly_hours} h excluded` : ''}`]);
       for (const device of report.energy.devices) rows.push([...base, 'energy', 'device', device.statistic_id, device.label, device.value, device.unit, device.status, device.provenance, device.included_in_stat, '']);
       if (report.comparison) {
         const pair = report.comparison;

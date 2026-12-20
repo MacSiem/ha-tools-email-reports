@@ -45,6 +45,8 @@
     "owner": "MacSiem/ha-smart-reports",
     "path": "ha-smart-reports.js",
     "version": "4.4.2",
-    "sha256": "4751dc199c0599fd084b013f03872262294013ea5d9ced42e2c54fc8d6a3ee35"
+    "sha256": "494b50fdefa0035ea599b5a5171b10ab7af1fe3a37dad0c3cb4f81165767270a",
+    "sourcePath": "src/ha-smart-reports.js",
+    "sourceCommit": "c00f9c2651dcc0b11c82736f3a2bb3d9def69ccb"
   }
 }

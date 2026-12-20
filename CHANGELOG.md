@@ -1,6 +1,6 @@
 # Changelog — HA Tools — Email & Reports
 
-## 4.10.3 (Unreleased)
+## 4.10.3 (2026-12-20)
 
 - Small Log Email cards in a warning or error state get a light background tint in the state colour (amber or red), not only a coloured icon. It covers Button, Tile and Compact and also `appearance: flat`; the tint is mixed from the theme's `--warning-color` and `--error-color` so the text keeps readable contrast in light and dark themes, and themes can override it with `--ha-tools-warn-tint` and `--ha-tools-error-tint`. This comes from the shared HA Tools card layout 1.0.4.
 - Compact keeps one height for every user and width: a household member's Compact Log Email card, which has no **Send now**, keeps an empty space where the button would be. Long text on Compact shows its full wording in a tooltip.

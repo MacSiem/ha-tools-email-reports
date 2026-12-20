@@ -148,6 +148,6 @@ test('Log Email source and bundle sizes after 4.10.3 (V8 report)', () => {
   assert.ok(size('ha-log-email.js') < 310000, `ha-log-email.js ${size('ha-log-email.js')}`);
   // The final Smart Reports 4.4.2 adds about 7 kB of fixes (status words, domain names, missing-entity line).
   // SR-3 in Smart Reports 4.4.2 b6f7a2f and the module add about 0.7 kB more.
-  // SR-4/5/7/8 and the export anomaly mark in Smart Reports 4.4.2 c00f9c2 add about 5.9 kB more.
-  assert.ok(size('ha-tools-email-reports.js') < 959000, `bundle ${size('ha-tools-email-reports.js')}`);
+  // SR-4/5/7/8 and the export anomaly mark in Smart Reports 4.4.2 c00f9c2 add about 5.9 kB more; the final 081f1f0 adds about 0.9 kB.
+  assert.ok(size('ha-tools-email-reports.js') < 959500, `bundle ${size('ha-tools-email-reports.js')}`);
 });

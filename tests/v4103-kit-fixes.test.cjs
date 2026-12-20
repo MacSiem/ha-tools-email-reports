@@ -57,10 +57,25 @@ test('the bundle carries Smart Reports 4.4.2 with its kit fixes', () => {
 // Smart Reports 4.4.2 c00f9c2 (SR-4, SR-5, SR-7, SR-8 and the export anomaly mark) reaches the bundle.
 test('the bundle carries the Smart Reports 4.4.2 c00f9c2 fixes', () => {
   const bundle = read('ha-tools-email-reports.js');
-  assert.match(bundle, /Hours with a negative counter step are left out as anomalies/, 'SR-4');
+  assert.match(bundle, /Negative steps are excluded\./, 'SR-4');
   assert.match(bundle, /anomaly_hours/, 'SR-4 export');
   assert.match(bundle, /_setBreakableName\(node, value\)/, 'SR-5');
-  assert.match(bundle, /Selected energy statistic is missing or unusable\./, 'SR-7');
-  assert.match(bundle, /HA Tools Email is not responding or is turned off — turn it on under Settings → Devices & services\./, 'SR-8');
+  assert.match(bundle, /Energy statistic is missing or unusable\./, 'SR-7');
+  assert.match(bundle, /HA Tools Email is off or not responding\. Turn it on in Settings → Devices & services\./, 'SR-8');
   assert.match(bundle, /type:'ha_tools_email\/subscribe_analysis_updates'/, 'SR-8 detection');
+});
+
+// Smart Reports 4.4.2 081f1f0: the calendar analysis view lives inside the bundled card (no separate copy here).
+test('the bundle carries the Smart Reports 4.4.2 081f1f0 calendar view fixes', () => {
+  const bundle = read('ha-tools-email-reports.js');
+  assert.match(bundle, /toPrecision\(12\)/, 'kWh float noise is rounded to 12 significant digits');
+  assert.match(bundle, /\.\\d\{10\}/, 'only long fractions are cleaned');
+  assert.match(bundle, /\.energy-analysis-v53 th\{font-weight:600;overflow-wrap:break-word\}/, 'th wraps between words');
+  assert.doesNotMatch(bundle, /\.energy-analysis-v53 th\{[^}]*overflow-wrap:anywhere/, 'th does not break inside words');
+  const m = bundle.match(/const quantity = \(raw[^\n]*\n[^\n]*\n/);
+  assert.ok(m, 'quantity() found');
+  const clean = raw => String(Number(Number(raw).toPrecision(12)));
+  assert.equal(clean('0.1999999999998856'), '0.2');
+  assert.equal(clean('0.94200000000000724'), '0.942');
+  assert.equal(clean('86.64'), '86.64');
 });

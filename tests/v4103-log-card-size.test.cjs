@@ -24,8 +24,9 @@ const MENU_RENAMES = [
   ['dodaj w <a href="/config/integrations">Urządzenia i usługi</a>', 'dodaj w <a href="/config/integrations">Urządzenia oraz usługi</a>'],
 ];
 // The 4.10.3 kit fixes (tests/helpers/kit-fixes-4103.cjs) are applied the same way.
-const { KIT_FIXES, KIT_SOURCE_FIXES } = require('./helpers/kit-fixes-4103.cjs');
-const before = [...MENU_RENAMES, ...KIT_FIXES, ...KIT_SOURCE_FIXES].reduce((text, [from, to]) => {
+// So are the SR-3 module and notice changes (the module's own wording and Compact notice).
+const { KIT_FIXES, KIT_SOURCE_FIXES, SR3_SOURCE_FIXES } = require('./helpers/kit-fixes-4103.cjs');
+const before = [...MENU_RENAMES, ...KIT_FIXES, ...KIT_SOURCE_FIXES, ...SR3_SOURCE_FIXES].reduce((text, [from, to]) => {
   assert.equal(text.split(from).length, 2, `one ${from} in ${BEFORE_COMMIT}`);
   return text.replace(from, () => to);
 }, execFileSync('git', ['show', `${BEFORE_COMMIT}:ha-log-email.js`], { cwd: ROOT, encoding: 'utf8' }));
@@ -133,7 +134,9 @@ test('the proof fails when a removed rule is used or a kept rule changes (negati
 test('Log Email source and bundle sizes after 4.10.3 (V8 report)', () => {
   const size = name => fs.statSync(path.join(ROOT, name)).size;
   // The statematrix display fixes (level words, plain schedule texts, Polish title and support link) add about 1.5 kB.
-  assert.ok(size('ha-log-email.js') < 307000, `ha-log-email.js ${size('ha-log-email.js')}`);
+  // SR-3: the shared card layout 1.0.4 (e2128b9) adds about 1.6 kB (field labels, Compact notice).
+  assert.ok(size('ha-log-email.js') < 310000, `ha-log-email.js ${size('ha-log-email.js')}`);
   // The final Smart Reports 4.4.2 adds about 7 kB of fixes (status words, domain names, missing-entity line).
-  assert.ok(size('ha-tools-email-reports.js') < 950000, `bundle ${size('ha-tools-email-reports.js')}`);
+  // SR-3 in Smart Reports 4.4.2 b6f7a2f and the module add about 0.7 kB more.
+  assert.ok(size('ha-tools-email-reports.js') < 953000, `bundle ${size('ha-tools-email-reports.js')}`);
 });

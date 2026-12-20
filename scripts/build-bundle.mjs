@@ -45,9 +45,10 @@ function loadSources() {
 // and cannot clash with another bundle's copy (Energy Optimizer keeps its own).
 const layoutPath = 'shared/ha-tools-card-layout.js';
 const layoutMarker = '// HA_CARD_LAYOUT_START';
-// ha-tools-shared 1.0.4 (9bb8e47) plus the full name in the title of a cut-off button/tile name (Energy Optimizer
-// 4.1.2, Smart Reports 4.4.2); goes to ha-tools-shared 1.0.4 at the next shared release, pinned here until then.
-const pinnedLayoutSha256 = 'eaa3d374bd3d8ba44d6badd03dbf8c706b1e502c20209fd7f6fa7c5a8f5223eb';
+// ha-tools-shared 1.0.4 (e2128b9, branch module-1.0.4): the 9bb8e47 module plus the full name in the title of a
+// cut-off button/tile name, a missing entity named with its editor field label and Compact's notice shown whole
+// (SR-3, accepted in Smart Reports 4.4.2 b6f7a2f); pinned here until the shared release.
+const pinnedLayoutSha256 = 'd20f816edec8c73720bcc5c4726f1997be417d1387d1d00f165248f4156010bd';
 
 export function cardLayoutBlock() {
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));

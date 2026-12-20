@@ -22,6 +22,17 @@ const KIT_SOURCE_FIXES = [
 // 4.10.3 statematrix display fixes (Polish support link, level words, readable source and period,
 // polling wording): reviewed source changes, generated as [before, after] whole lines.
 KIT_SOURCE_FIXES.push(...require('../fixtures/v4103-display-source-fixes.json'));
+// SR-3 (shared card layout 1.0.4 at ha-tools-shared e2128b9, accepted in Smart Reports 4.4.2 b6f7a2f):
+// the module names a missing entity with its editor field label and shows Compact's notice whole, and
+// Log Email delegates its notice to the module. Reviewed source changes as [before, after]: the module
+// body as pinned at 353664b and now, then the two Log Email hunks of the SR-3 patch.
+const SR3_SOURCE_FIXES = (() => {
+  const fs = require('node:fs'), path = require('node:path'), { execFileSync } = require('node:child_process');
+  const root = path.join(__dirname, '..', '..'), inline = text => text.split('// Node tests use the canonical factory;')[0].trimEnd();
+  const before = inline(execFileSync('git', ['show', '353664b:shared/ha-tools-card-layout.js'], { cwd: root, encoding: 'utf8' }));
+  const after = inline(fs.readFileSync(path.join(root, 'shared/ha-tools-card-layout.js'), 'utf8'));
+  return [[before, after], ...require('../fixtures/v4103-sr3-source-fixes.json')];
+})();
 // The rendered form of the legacy schedule state label in earlier golden renders.
 const KIT_RENDER_FIXES = [['<p>Unknown state</p>', '<p>No data</p>'], ['<p>Nieznany stan</p>', '<p>Brak danych</p>']];
 // 4.10.3: the log refresh button looks like the enabled button it is, and reads "Refresh data".
@@ -69,4 +80,4 @@ DISPLAY_RENDER_FIXES.pl.push(FOOTER_PADDING,
 const renderLanguage = html => /Przegląd|Ostrzeżenia|Harmonogram|Dziennik systemowy/.test(html) ? 'pl' : 'en';
 const applyFixes = (text, list) => list.reduce((out, [from, to]) => out.split(from).join(to), text);
 const applyRenderFixes = html => applyFixes(html, DISPLAY_RENDER_FIXES[renderLanguage(html)]);
-module.exports = { KIT_FIXES, KIT_SOURCE_FIXES, KIT_RENDER_FIXES, DISPLAY_RENDER_FIXES, applyFixes, applyRenderFixes };
+module.exports = { KIT_FIXES, KIT_SOURCE_FIXES, SR3_SOURCE_FIXES, KIT_RENDER_FIXES, DISPLAY_RENDER_FIXES, applyFixes, applyRenderFixes };

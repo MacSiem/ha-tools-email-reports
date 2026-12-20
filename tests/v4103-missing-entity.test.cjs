@@ -40,8 +40,8 @@ function mount(window, config, hass) {
   return card;
 }
 const note = root => [...root.children].find(node => node.hasAttribute('data-log-missing-entity'));
-const EN_ADMIN = 'Entity not found: sensor.old_meter (tap_entity). It may have been renamed or removed. Edit this card and choose an existing entity in the visual editor, or correct the entity id in YAML.';
-const PL_HOUSE = 'Nie znaleziono encji: sensor.old_meter (tap_entity). Mogła zostać przemianowana lub usunięta. Poproś administratora o aktualizację tej karty.';
+const EN_ADMIN = 'Entity not found: sensor.old_meter (entity for details). It may have been renamed or removed. Edit this card and choose an existing entity in the visual editor, or correct the entity id in YAML.';
+const PL_HOUSE = 'Nie znaleziono encji: sensor.old_meter (encja do szczegółów). Mogła zostać przemianowana lub usunięta. Poproś administratora o aktualizację tej karty.';
 
 for (const source of SOURCES) {
   test(`${source}: full card names the missing entity above the card (EN, administrator) and drops it when it is back`, async t => {
@@ -65,10 +65,10 @@ for (const source of SOURCES) {
     assert.equal(note(card.shadowRoot).textContent, PL_HOUSE);
     const other = mount(window, { tap_entity: 'sensor.a', hold_action: { action: 'more-info', entity: 'light.b' }, double_tap_action: { action: 'more-info', entity: 'sensor.a' } }, makeHass());
     await settle();
-    assert.match(note(other.shadowRoot).textContent, /^Entities not found: sensor\.a \(tap_entity\), light\.b \(hold_action\.entity\)\. /);
+    assert.match(note(other.shadowRoot).textContent, /^Entities not found: sensor\.a \(entity for details\), light\.b \(hold action\)\. They may have been renamed or removed\. /);
   });
 
-  test(`${source}: compact shows the whole notice on its one-line summary; button and tile warn briefly; all keep it in the tooltip`, async t => {
+  test(`${source}: compact shows the whole notice as its wrapping notice line; button and tile warn briefly; all keep it in the tooltip`, async t => {
     const window = page(t, source);
     for (const variant of ['compact', 'tile', 'button']) {
       const card = mount(window, { variant, tap_target: 'more-info', tap_entity: 'sensor.old_meter' }, makeHass({ admin: false, language: 'pl' }));
@@ -77,8 +77,10 @@ for (const source of SOURCES) {
       assert.equal(surface.dataset.state, 'warn', variant);
       assert.equal(note(root), undefined, `${variant}: no separate notice above a small card`);
       if (variant === 'compact') {
-        const line = root.querySelector('.hat-l-summary');
-        assert.equal(line.textContent, PL_HOUSE); assert.equal(line.getAttribute('title'), PL_HOUSE);
+        // SR-3: the module's notice line wraps, so the whole text is visible, not cut by an ellipsis.
+        const line = root.querySelector('.hat-l-notice');
+        assert.equal(line.textContent, PL_HOUSE); assert.equal(line.getAttribute('role'), 'status');
+        assert.notEqual(root.querySelector('.hat-l-summary')?.textContent, PL_HOUSE, 'the summary line keeps its own text');
       } else assert.equal(root.querySelector('.hat-l-secondary').textContent, 'Nie znaleziono encji');
       const open = root.querySelector('[data-hat-open]');
       assert.ok(open.getAttribute('title').startsWith(PL_HOUSE), variant);

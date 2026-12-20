@@ -92,13 +92,13 @@ test('vendored Smart Reports matches its declared source digest and optional can
 // 4.10.3: Smart Reports 4.4.2 (byte copy of the standalone release candidate) and card layout 1.0.4.
 test('manifest pins Smart Reports 4.4.2 and card layout 1.0.4 with their digests', () => {
   const digest = relative => crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, relative))).digest('hex');
-  assert.deepEqual(MANIFEST['ha-smart-reports.js'], { owner: 'MacSiem/ha-smart-reports', path: 'ha-smart-reports.js', version: '4.4.2', sha256: '0434fa6da0da67029893e8c851d7f463252416c0c9b2c397b5d78bb42ca6e33d' });
+  assert.deepEqual(MANIFEST['ha-smart-reports.js'], { owner: 'MacSiem/ha-smart-reports', path: 'ha-smart-reports.js', version: '4.4.2', sha256: '4751dc199c0599fd084b013f03872262294013ea5d9ced42e2c54fc8d6a3ee35' });
   assert.equal(digest('ha-smart-reports.js'), MANIFEST['ha-smart-reports.js'].sha256);
-  assert.deepEqual(MANIFEST['ha-log-email.js'].sharedCardLayout, { path: 'shared/ha-tools-card-layout.js', version: '1.0.4', sha256: 'eaa3d374bd3d8ba44d6badd03dbf8c706b1e502c20209fd7f6fa7c5a8f5223eb' });
+  assert.deepEqual(MANIFEST['ha-log-email.js'].sharedCardLayout, { path: 'shared/ha-tools-card-layout.js', version: '1.0.4', sha256: 'd20f816edec8c73720bcc5c4726f1997be417d1387d1d00f165248f4156010bd' });
   assert.equal(digest('shared/ha-tools-card-layout.js'), MANIFEST['ha-log-email.js'].sharedCardLayout.sha256);
   for (const name of ['ha-log-email.js', 'ha-smart-reports.js']) {
     const source = fs.readFileSync(path.join(ROOT, name), 'utf8');
-    assert.equal(occurrences(source, '// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.4 SHA256 eaa3d374bd3d8ba44d6badd03dbf8c706b1e502c20209fd7f6fa7c5a8f5223eb\n// HA_CARD_LAYOUT_START\n'), 1, name);
+    assert.equal(occurrences(source, '// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.4 SHA256 d20f816edec8c73720bcc5c4726f1997be417d1387d1d00f165248f4156010bd\n// HA_CARD_LAYOUT_START\n'), 1, name);
   }
 });
 
@@ -298,7 +298,7 @@ test('DB1 builder rejects a shared layout module that is not the pinned hash', (
   fs.writeFileSync(path.join(directory, 'shared/ha-tools-card-layout.js'), fs.readFileSync(path.join(ROOT, 'shared/ha-tools-card-layout.js'), 'utf8') + '\n');
   const result = check(directory);
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /card layout module hash [a-f0-9]{64} is not the pinned eaa3d374/);
+  assert.match(result.stderr, /card layout module hash [a-f0-9]{64} is not the pinned d20f816e/);
   fs.rmSync(directory, { recursive: true, force: true });
 });
 

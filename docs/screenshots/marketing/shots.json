@@ -1,0 +1,53 @@
+{
+  "root": "/private/tmp/claude-501/s/313991504018/scratchpad/shots/render/ha-tools-email-reports-v4.10.3",
+  "out": "/Volumes/Samsung_SSD/dev/repos/ha-tools-email-reports-shots-20261221/docs/screenshots/marketing",
+  "dpr": 2,
+  "note": "Run with TZ=Europe/Berlin. Shot 02 shows the card's sandboxed email-preview iframe; headless Chrome paints out-of-process iframes at 1x when dpr is 2, so capture with site isolation disabled (shoot.mjs plus --disable-features=IsolateOrigins,site-per-process --disable-site-isolation-trials).",
+  "shots": [
+    {
+      "file": "01-smart-energy-light.png",
+      "url": "/docs/screenshots/marketing/harness.html?card=smart&theme=light&width=600&compare=1",
+      "width": 600,
+      "selector": "ha-smart-reports",
+      "wait": 3500,
+      "colorScheme": "light",
+      "maxHeight": 1010
+    },
+    {
+      "file": "02-log-preview-light.png",
+      "url": "/docs/screenshots/marketing/harness.html?theme=light&tab=preview&width=600",
+      "width": 600,
+      "selector": "ha-log-email",
+      "wait": 2000,
+      "colorScheme": "light",
+      "actions": [
+        {
+          "click": "ha-log-email >>> #btn-refresh-preview",
+          "after": 3500
+        }
+      ]
+    },
+    {
+      "file": "03-log-errors-dark.png",
+      "url": "/docs/screenshots/marketing/harness.html?theme=dark&tab=errors&width=640",
+      "width": 640,
+      "selector": "ha-log-email",
+      "wait": 2000,
+      "colorScheme": "dark"
+    },
+    {
+      "file": "04-smart-automations-light.png",
+      "url": "/docs/screenshots/marketing/harness.html?card=smart&theme=light&width=600",
+      "width": 600,
+      "selector": "ha-smart-reports",
+      "wait": 2500,
+      "colorScheme": "light",
+      "actions": [
+        {
+          "click": "ha-smart-reports >>> [data-tab=\"automations\"]",
+          "after": 1500
+        }
+      ]
+    }
+  ]
+}

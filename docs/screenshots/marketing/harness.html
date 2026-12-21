@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Email &amp; Reports — marketing screenshot harness</title>
+<!--
+  Mocked Home Assistant with an invented English home; no SMTP, no real HA.
+  Query params: card=log|smart, theme=light|dark, tab=<card tab>, width=<css px>.
+  log-digest-mail.html is the email HTML rendered by the HA Tools Email 2.5.0 composer for the same log entries.
+-->
+<style>
+html,body{margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif}
+body{padding:24px;background:#f4f5f7;color:#17212f}
+body.dark{background:#111318;color:#e5e7eb}
+.card-host{display:block;width:560px;--card-background-color:#fff;--primary-background-color:#f4f5f7;--primary-text-color:#17212f;--secondary-text-color:#5b6472;--divider-color:#e3e6ea;--secondary-background-color:#eef0f3;--disabled-text-color:#9aa1ab;--primary-color:#03a9f4}
+body.dark .card-host{--card-background-color:#1c1e26;--primary-background-color:#111318;--primary-text-color:#e5e7eb;--secondary-text-color:#9aa3b2;--divider-color:#2c2f3a;--secondary-background-color:#262833;--disabled-text-color:#6b7280;--primary-color:#03a9f4}
+</style>
+<div id="slot"></div>
+<script>
+// Freeze time so relative timestamps match the rendered digest email.
+const NativeDate = Date, NOW = NativeDate.parse('2026-12-21T08:40:00Z');
+window.Date = class extends NativeDate { constructor(...a) { super(...(a.length ? a : [NOW])); } static now() { return NOW; } };
+const params = new URLSearchParams(location.search);
+const dark = params.get('theme') === 'dark';
+document.body.classList.toggle('dark', dark);
+try {
+  localStorage.setItem('ha-smart-reports-support-dismissed', '1');
+  localStorage.setItem('ha-log-email-support-dismissed', '1');
+} catch (e) {}
+// Home Assistant's frontend provides <ha-card>; a block-level stand-in keeps the card surface identical.
+if (!customElements.get('ha-card')) customElements.define('ha-card', class extends HTMLElement { connectedCallback() { this.style.display = 'block'; } });
+</script>
+<script src="../../../ha-tools-email-reports.js"></script>
+<script>
+(async () => {
+  const which = params.get('card') === 'smart' ? 'ha-smart-reports' : 'ha-log-email';
+  const card = document.createElement(which);
+  card.className = 'card-host';
+  const width = Number(params.get('width'));
+  if (width >= 320 && width <= 1200) card.style.width = width + 'px';
+  document.getElementById('slot').appendChild(card);
+  const t = h => (NOW - h * 3600e3) / 1000;
+  const logs = [
+    {name: 'homeassistant.components.zha.core.cluster_handlers', level: 'ERROR', message: ['[0x5A3F:1:0x0006]: failed to read attribute on_off: Kitchen Leak Sensor did not respond (delivery timeout)'], source: ['components/zha/core/cluster_handlers/__init__.py', 540], timestamp: t(1.9), first_occurred: t(20.7), count: 14, exception: ''},
+    {name: 'homeassistant.components.sonos', level: 'ERROR', message: ['Sonos One (Living Room) unreachable: connection timed out after 10 s'], source: ['components/sonos/speaker.py', 712], timestamp: t(4.2), first_occurred: t(18.7), count: 6, exception: ''},
+    {name: 'homeassistant.components.shelly', level: 'ERROR', message: ['Shelly Plus 1PM (Garage Door) disconnected; retrying in 60 s'], source: ['components/shelly/coordinator.py', 388], timestamp: t(5.7), first_occurred: t(9.7), count: 4, exception: ''},
+    {name: 'homeassistant.components.automation.hallway_lights_at_night', level: 'ERROR', message: ['Hallway lights at night: Error executing script. Entity light.hallway_ceiling is unavailable'], source: ['components/automation/__init__.py', 701], timestamp: t(7.1), first_occurred: t(7.1), count: 1, exception: ''},
+    {name: 'homeassistant.components.mqtt', level: 'WARNING', message: ['Aqara Door Sensor (Back Door): battery at 8 %, last seen 2 h ago'], source: ['components/mqtt/sensor.py', 210], timestamp: t(1.3), first_occurred: t(22.7), count: 23, exception: ''},
+    {name: 'homeassistant.helpers.template', level: 'WARNING', message: ["Template variable warning: 'outdoor_temp' is undefined when rendering '{{ outdoor_temp | float }}'"], source: ['helpers/template.py', 2650], timestamp: t(2.8), first_occurred: t(23.7), count: 48, exception: ''},
+    {name: 'homeassistant.components.recorder.core', level: 'WARNING', message: ['Database is growing quickly: 412 MB, purge keeps 10 days'], source: ['components/recorder/core.py', 1033], timestamp: t(4.7), first_occurred: t(4.7), count: 1, exception: ''},
+    {name: 'homeassistant.components.met', level: 'WARNING', message: ['Weather forecast update took 12.4 s (longer than the 10 s interval)'], source: ['components/met/coordinator.py', 96], timestamp: t(8.7), first_occurred: t(21.7), count: 9, exception: ''},
+  ];
+  const schedules = [
+    {id: 'log-daily', kind: 'log_digest', cadence: 'daily', time: '08:00', enabled: true, timezone: 'Europe/Berlin', effective_timezone: 'Europe/Berlin', next_fire: '2026-12-22T08:00:00+01:00', recipients: ['home@example.com']},
+    {id: 'log-weekly', kind: 'log_digest', cadence: 'weekly', weekday: 0, time: '07:30', enabled: true, timezone: 'Europe/Berlin', effective_timezone: 'Europe/Berlin', next_fire: '2026-12-28T07:30:00+01:00', recipients: ['home@example.com']},
+    {id: 'log-monthly', kind: 'log_digest', cadence: 'monthly', month_day: 1, time: '09:00', enabled: false, timezone: 'Europe/Berlin', effective_timezone: 'Europe/Berlin', next_fire: null, recipients: ['home@example.com']},
+  ];
+  const day = (d, h, m) => `2026-12-${String(d).padStart(2, '0')}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:04Z`;
+  const attempts = [
+    ...[21, 20, 19, 18, 17, 16, 15].map((d, i) => ({id: `a${i}000000-1234-4234-8234-123456789abc`, timestamp: day(d, 7, 0), source: 'schedule', kind: 'log_digest', cadence: 'daily', period: `daily:2026-12-${String(d - 1).padStart(2, '0')}`, schedule_ref: 'a'.repeat(64), recipient_count: 1, outcome: 'accepted_by_smtp'})),
+    {id: 'b1000000-1234-4234-8234-123456789abc', timestamp: day(14, 6, 30), source: 'schedule', kind: 'log_digest', cadence: 'weekly', period: 'weekly:2026-W50', schedule_ref: 'b'.repeat(64), recipient_count: 1, outcome: 'accepted_by_smtp'},
+    {id: 'c1000000-1234-4234-8234-123456789abc', timestamp: day(12, 18, 12), source: 'manual', kind: 'log_digest', cadence: 'daily', period: 'daily:2026-12-11', recipient_count: 1, outcome: 'accepted_by_smtp'},
+  ];
+  const mailHtml = await (await fetch('log-digest-mail.html')).text();
+  const states = {
+    'automation.hallway_lights_at_night': {entity_id: 'automation.hallway_lights_at_night', state: 'on', attributes: {friendly_name: 'Hallway lights at night', last_triggered: new Date(NOW - 7.1 * 3600e3).toISOString()}},
+  };
+  // Energy dashboard of the invented home: grid import with a cost statistic and six measured devices.
+  const devices = [
+    ['sensor.heat_pump_energy', 'Heat Pump', 0.30], ['sensor.water_heater_energy', 'Water Heater', 0.12],
+    ['sensor.ev_charger_energy', 'Garage EV Charger', 0.16], ['sensor.dishwasher_energy', 'Dishwasher', 0.05],
+    ['sensor.washing_machine_energy', 'Washing Machine', 0.045], ['sensor.kitchen_fridge_energy', 'Kitchen Fridge', 0.035],
+    ['sensor.living_room_tv_energy', 'Living Room TV', 0.025], ['sensor.office_desk_energy', 'Office Desk', 0.03],
+  ];
+  const profile = [0.42, 0.38, 0.36, 0.36, 0.37, 0.48, 0.86, 1.02, 0.80, 0.62, 0.56, 0.60, 0.68, 0.84, 0.78, 0.58, 0.66, 0.92, 1.38, 1.45, 1.30, 1.04, 0.88, 0.60];
+  const baseAt = ms => { const d = new NativeDate(ms); const h = (d.getUTCHours() + 1) % 24; const wd = d.getUTCDay();
+    const day = Math.floor(ms / 86400e3); const wobble = 0.88 + 0.24 * Math.abs(Math.sin(day * 1.7 + h * 0.37));
+    const cold = ms >= NativeDate.parse('2026-12-14T23:00:00Z') ? 1.09 : 1;
+    return profile[h] * wobble * cold * (wd === 0 || wd === 6 ? 1.12 : 1); };
+  const evAt = ms => { const d = new NativeDate(ms); const h = (d.getUTCHours() + 1) % 24; return (h === 23 || h === 0) && [1, 3, 5].includes(d.getUTCDay()) ? 2.3 : 0; };
+  const kwhAt = ms => baseAt(ms) + evAt(ms);
+  const rateAt = ms => { const h = (new NativeDate(ms).getUTCHours() + 1) % 24; return (h >= 22 || h < 6 || h === 13 || h === 14) ? 0.22 : 0.34; };
+  const statsFor = (id, start, end) => {
+    const rows = []; const s = Math.ceil(Date.parse(start) / 3600e3) * 3600e3; const e = Math.min(Date.parse(end), Math.floor(NOW / 3600e3) * 3600e3);
+    for (let t = s; t + 3600e3 <= e; t += 3600e3) {
+      const total = kwhAt(t); let change = total;
+      if (id === 'sensor.grid_import_cost') change = total * rateAt(t);
+      else if (id === 'sensor.ev_charger_energy') change = evAt(t);
+      else { const dev = devices.find(d => d[0] === id); if (dev) change = baseAt(t) * dev[2] * (0.7 + 0.6 * Math.abs(Math.sin(t / 7.2e6 + dev[2] * 40))); }
+      rows.push({start: t, end: t + 3600e3, change: Math.round(change * 1000) / 1000});
+    }
+    return rows;
+  };
+  const metadata = ids => ids.map(id => ({statistic_id: id, source: 'recorder', has_sum: true, has_mean: false,
+    unit_of_measurement: id.endsWith('_cost') ? 'EUR' : 'kWh', unit_class: id.endsWith('_cost') ? null : 'energy',
+    name: id === 'sensor.grid_import_energy' ? 'Grid Import' : id === 'sensor.grid_import_cost' ? 'Grid Import Cost' : (devices.find(d => d[0] === id) || [])[1]}));
+  for (const [id, name] of [['sensor.grid_import_energy', 'Grid Import'], ['sensor.grid_import_cost', 'Grid Import Cost'], ...devices]) {
+    states[id] = {entity_id: id, state: '0', attributes: {friendly_name: name, unit_of_measurement: id.endsWith('_cost') ? 'EUR' : 'kWh', state_class: 'total_increasing'}};
+  }
+  const automationNames = ['Hallway lights at night', 'Morning blinds', 'Movie mode', 'Garage door left open', 'Leak alert kitchen', 'Heat pump night setback', 'Away mode', 'Sunset garden lights'];
+  automationNames.forEach((name, i) => {
+    const id = 'automation.' + name.toLowerCase().replace(/[^a-z]+/g, '_');
+    states[id] = {entity_id: id, state: i === 6 ? 'off' : 'on', attributes: {friendly_name: name, last_triggered: i === 6 ? null : new NativeDate(NOW - (i * 2.3 + 0.4) * 3600e3).toISOString(), current: 0, mode: 'single'}, last_changed: new NativeDate(NOW - 86400e3 * 3).toISOString()};
+  });
+  // The rest of the house, so the System view reflects a lived-in install (three devices currently offline).
+  const rooms = ['living_room', 'kitchen', 'hallway', 'bedroom', 'office', 'garage', 'garden', 'bathroom'];
+  const add = (id, state, name, extra = {}) => { states[id] = {entity_id: id, state, attributes: {friendly_name: name, ...extra}}; };
+  rooms.forEach((r, i) => {
+    const room = r.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    add(`light.${r}_ceiling`, i % 3 ? 'off' : 'on', `${room} Ceiling`);
+    add(`sensor.${r}_temperature`, (19.5 + i * 0.4).toFixed(1), `${room} Temperature`, {unit_of_measurement: '°C'});
+    add(`sensor.${r}_humidity`, String(44 + i * 2), `${room} Humidity`, {unit_of_measurement: '%'});
+    add(`binary_sensor.${r}_motion`, i === 2 ? 'on' : 'off', `${room} Motion Sensor`);
+    add(`sensor.${r}_motion_battery`, String(96 - i * 9), `${room} Motion Sensor Battery`, {unit_of_measurement: '%'});
+    add(`switch.${r}_plug`, i % 2 ? 'on' : 'off', `${room} Smart Plug`);
+  });
+  add('lock.front_door', 'locked', 'Front Door Lock'); add('cover.bedroom_blinds', 'open', 'Bedroom Blinds'); add('cover.living_room_blinds', 'open', 'Living Room Blinds');
+  add('media_player.sonos_one_living_room', 'unavailable', 'Sonos One'); add('switch.garage_door_shelly', 'unavailable', 'Shelly Plus 1PM Garage Door');
+  add('binary_sensor.kitchen_leak', 'unavailable', 'Kitchen Leak Sensor'); add('climate.heat_pump', 'heat', 'Heat Pump'); add('weather.home', 'cloudy', 'Home');
+  add('vacuum.robot', 'docked', 'Roborock S8'); add('camera.driveway', 'idle', 'Driveway Camera'); add('binary_sensor.back_door', 'off', 'Aqara Door Sensor');
+  add('sensor.back_door_battery', '8', 'Aqara Door Sensor Battery', {unit_of_measurement: '%'});
+  const hass = {
+    language: 'en', locale: {language: 'en', number_format: 'language', time_format: '24'},
+    user: {id: 'owner', name: 'Alex', is_admin: true}, themes: {darkMode: dark},
+    connection: {connected: true, subscribeMessage: async () => () => {}, subscribeEvents: async () => () => {}},
+    config: {time_zone: 'Europe/Berlin', currency: 'EUR', unit_system: {length: 'km', temperature: '°C'}, language: 'en', version: '2026.12.1', components: ['ha_tools_email', 'system_log', 'recorder', 'energy']},
+    states, entities: {}, devices: {}, areas: {},
+    services: {ha_tools_email: {send: {}, test: {}, get_config: {}, send_now: {}}},
+    callWS: async req => {
+      switch (req.type) {
+        case 'manifest/get': return {domain: 'ha_tools_email', name: 'HA Tools Email', version: '2.5.0'};
+        case 'system_log/list': return structuredClone(logs);
+        case 'ha_tools_email/list_schedules': return {schedules: structuredClone(schedules)};
+        case 'ha_tools_email/get_attempt_history': return {schema: 1, limit: 128, retention_days: 90, attempts};
+        case 'energy/get_prefs': return {energy_sources: [{type: 'grid', stat_energy_from: 'sensor.grid_import_energy', stat_cost: 'sensor.grid_import_cost', flow_from: [], flow_to: []}],
+          device_consumption: devices.map(d => ({stat_consumption: d[0], name: d[1]}))};
+        case 'energy/info': return {cost_sensors: {}};
+        case 'recorder/get_statistics_metadata': return metadata(req.statistic_ids || []);
+        case 'recorder/statistics_during_period': return Object.fromEntries((req.statistic_ids || []).map(id => [id, statsFor(id, req.start_time, req.end_time)]));
+        case 'config_entries/get': return [{entry_id: 'e1', domain: 'ha_tools_email', title: 'HA Tools Email', state: 'loaded'}];
+        case 'ha_tools_email/preview_log_digest':
+          return {cadence: req.cadence, subject: 'HA Log Digest – Daily – 21 Dec 2026, 08:00 CET (+0100)', body: 'HA Log Digest', html: mailHtml,
+            period: {from: '2026-12-20T07:00:00Z', to: '2026-12-21T07:00:00Z', semantics: req.period_mode === 'rolling' ? 'rolling_retained_last_observed' : 'previous_completed_calendar_period'},
+            source: {name: 'system_log', complete: true, status: 'ok'}, generated_at: '2026-12-21T08:40:00Z', effective_timezone: 'Europe/Berlin'};
+      }
+      console.warn('harness: unmocked callWS', req.type);
+      throw Object.assign(new Error('not mocked'), {code: 'unknown_command'});
+    },
+    callService: async (domain, service) => {
+      if (domain === 'ha_tools_email' && service === 'get_config') return {response: {default_recipient: 'home@example.com'}};
+      return {};
+    },
+    callApi: async () => ({}),
+  };
+  card.setConfig({type: 'custom:' + which, title: which === 'ha-log-email' ? 'Log Email' : 'Smart Reports', max_entries: 50, show_support: false, ...(params.get('compare') === '1' ? {compare_previous_period: true} : {})});
+  card.hass = hass;
+  const tab = params.get('tab');
+  if (tab && card.setActiveTab) card.setActiveTab(tab);
+})();
+</script>
+</html>

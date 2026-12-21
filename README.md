@@ -2,6 +2,16 @@
 
 ![Email Reports — scheduled Home Assistant reports by email](banner.png)
 
+
+<!-- marketing-gallery -->
+<p align="center">
+  <a href="docs/screenshots/marketing/showcase-01.jpg"><img src="docs/screenshots/marketing/showcase-01-800.jpg" alt="Energy at a glance" width="400"></a>
+  <a href="docs/screenshots/marketing/showcase-02.jpg"><img src="docs/screenshots/marketing/showcase-02-800.jpg" alt="Preview the email first" width="400"></a><br>
+  <a href="docs/screenshots/marketing/showcase-03.jpg"><img src="docs/screenshots/marketing/showcase-03-800.jpg" alt="Problems, grouped" width="400"></a>
+  <a href="docs/screenshots/marketing/showcase-04.jpg"><img src="docs/screenshots/marketing/showcase-04-800.jpg" alt="Automation activity" width="400"></a>
+</p>
+<!-- /marketing-gallery -->
+
 Error/warning log-digest emails and a Recorder-backed dashboard report in one
 HACS plugin. The log card sends through the separate **HA Tools Email**
 integration; Smart Reports reads Home Assistant Energy/Recorder data and does

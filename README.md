@@ -12,9 +12,9 @@
 </p>
 <!-- /marketing-gallery -->
 
-Error/warning log-digest emails and a Recorder-backed dashboard report in one
+Error/warning log-digest emails and a dashboard report based on Home Assistant statistics in one
 HACS plugin. The log card sends through the separate **HA Tools Email**
-integration; Smart Reports reads Home Assistant Energy/Recorder data and does
+integration; Smart Reports reads Home Assistant energy data and statistics and does
 not send email.
 
 > **Energy Email is maintained in Energy Optimizer.** `custom:ha-energy-email`
@@ -32,7 +32,7 @@ Part of the [HA Tools](https://github.com/MacSiem) ecosystem.
 | Card | Version | Requires | Primary home |
 |---|---|---|---|
 | `ha-log-email` — Log Email | 4.10.4 | [HA Tools Email](https://github.com/MacSiem/ha-tools-email-integration) to send mail: 2.2.0+ for server schedules, 2.3.0+ for preview and manual sends | this repository |
-| `ha-smart-reports` — Smart Reports | 4.4.3 | Nothing extra for Recorder reports (no SMTP); optional Calendar and shared tariffs need HA Tools Email 2.4.2+ | [Smart Reports](https://github.com/MacSiem/ha-smart-reports) |
+| `ha-smart-reports` — Smart Reports | 4.4.3 | Nothing extra for reports from Home Assistant statistics (no mail server); optional Calendar and shared tariffs need HA Tools Email 2.4.2+ | [Smart Reports](https://github.com/MacSiem/ha-smart-reports) |
 | `ha-energy-email` — compatibility wrapper | 4.9.7 (unchanged) | [Energy Optimizer](https://github.com/MacSiem/ha-energy-optimizer), which provides the actual card | [Energy Optimizer](https://github.com/MacSiem/ha-energy-optimizer) |
 
 The whole bundle needs Home Assistant 2024.5.0 or newer (see [Compatibility](#compatibility)).
@@ -66,9 +66,9 @@ want by their own tag:
 2. **`ha-log-email`** — previews and sends daily, weekly and monthly digests
    of retained `system_log` errors and warnings, with a configurable entry limit and a
    history tab. Logs and report controls are available to administrators only;
-   household users see an explanation without reading logs or SMTP settings.
+   household users see an explanation without reading logs or mail server settings.
 3. **`ha-smart-reports`** — an on-demand energy / automations / system-health
-   report. Energy periods use exact Recorder `change` statistics declared by
+   report. Energy periods use exact Home Assistant `change` statistics declared by
    Home Assistant Energy (or explicit statistic IDs); Automations and System
    remain current-state operational summaries. It **does not** send email.
    Selected statistics, Automations and System work without the Email backend;
@@ -80,7 +80,7 @@ Email](https://github.com/MacSiem/ha-tools-email-integration) integration**
 `hass.services.ha_tools_email.send`; if it's missing, the card shows an
 inline "This tool requires the HA Tools Email integration" banner with an
 install link instead of failing silently. Once the integration is installed
-and SMTP is configured in the integration's own settings, all email leaves through that backend. Compatible report controls use WebSocket commands for backend-composed manual sends, schedules, previews and bounded attempt history; the existing service remains available for SMTP tests and custom automations. They never open an SMTP connection.
+and the mail server is set up in the integration's own settings, all email leaves through that backend. Compatible report controls use WebSocket commands for backend-composed manual sends, schedules, previews and bounded attempt history; the existing service remains available for mail server tests and custom automations. The cards never connect to the mail server themselves.
 
 ### Server schedules and existing automations
 
@@ -88,7 +88,7 @@ With **HA Tools Email 2.2.0 or newer**, the Schedule tab manages server-side dai
 
 Calendar support is confirmed from the loaded integration manifest before writes. Backend 2.1.2 supports basic email but silently drops the new calendar fields, so the new schedule editor remains unavailable until the backend is updated. Refresh after updating. DST gaps move forward by the offset change; a repeated wall time runs at its first occurrence, once. A month day of 29–31 uses the last day in a shorter month.
 
-Preview reads the previous completed calendar day, week or month in the selected timezone directly from the backend. It shows the actual range and retained-log limitations, without SMTP delivery or history/digest writes. It is separate from the explicit manual period selection below. Backend 2.2 returns a summary; 2.3+ can return the actual composed mail.
+Preview reads the previous completed calendar day, week or month in the selected timezone directly from the backend. It shows the actual range and retained-log limitations, without sending mail or history/digest writes. It is separate from the explicit manual period selection below. Backend 2.2 returns a summary; 2.3+ can return the actual composed mail.
 
 Existing `automation.ha_tools_log_email_daily` and `automation.ha_tools_log_email_weekly` controls remain available. They are independent of server schedules: review them to avoid duplicate emails. The card does not create or rewrite those automations. An existing automation calling `ha_tools_email.send` must provide its own subject and body. Energy Email scheduling belongs to Energy Optimizer.
 
@@ -98,7 +98,7 @@ Dates follow your Home Assistant profile date and time preferences; the display 
 
 Severity, source and 24-hour / 7-day / 30-day filters apply only to the displayed retained logs; they do not change email content or a saved schedule. A stable backend identity groups repeated aggregates without counting a duplicated row twice. Unique problems and HA occurrence counts are shown separately. The entry limit, observed range and data source remain visible. HA aggregate counts may include older repetitions, and filtering the last observed time does not establish how many occurrences happened exclusively in that window. The fallback sensor is only a current snapshot.
 
-History separates bounded server SMTP attempts from browser-local count snapshots. Refresh explicitly reads attempt metadata; timestamps, kind, period, entry count and outcome are shown without mail addresses, subjects, bodies or raw errors. SMTP acceptance does not establish inbox delivery. Server retention is at most 128 attempts / 90 days. Local snapshots describe this browser and account, not server delivery history.
+History separates the send attempts saved by Home Assistant from browser-local count snapshots. Refresh explicitly reads attempt metadata; timestamps, kind, period, entry count and outcome are shown without mail addresses, subjects, bodies or raw errors. "Accepted by the mail server" does not mean that the message reached the inbox. Server retention is at most 128 attempts / 90 days. Local snapshots describe this browser and account, not server delivery history.
 
 ### Actual mail preview and manual sends (4.7+)
 
@@ -115,7 +115,7 @@ in a sandboxed frame with scripts, external resources and form actions blocked.
 Reading it does not send mail or change schedules/history. A later send composes
 again from current data, so new log records can change its contents. An older
 backend shows an update explanation instead of silently sending a browser-built
-report. SMTP server acceptance remains distinct from inbox delivery.
+report. Acceptance by the mail server is not the same as inbox delivery.
 
 Manual reports use server-retained data, independently from this browser's list
 filters, fallback sensor, latest refresh or scheduled digest state. They do not
@@ -130,11 +130,11 @@ Update through HACS and reload the browser before comparing it with this README.
 
 | Automatic | Manual (optional) |
 |---|---|
-| Home Assistant Energy source mapping (`ha-smart-reports`) | Setting SMTP server/recipient once, in the HA Tools Email integration |
+| Home Assistant Energy source mapping (`ha-smart-reports`) | Setting the mail server and recipient once, in the HA Tools Email integration |
 | Integration-presence detection + install banner | Choosing server calendar schedules (backend 2.2+); reviewing existing automation paths to avoid duplicates |
 | Error/warning digest from `system_log` (`ha-log-email`) | Choosing log filters and manual sends; configuring a tariff and currency only for energy reports |
 | Automation/system operational summary (`ha-smart-reports`) | Selecting explicit Smart Reports total/device/cost statistic roles |
-| Recorder-backed trailing local-date windows (`ha-smart-reports`) | Selecting the separate backend Calendar; reviewing and saving Smart Reports JSON / CSV locally |
+| Trailing local-date windows from Home Assistant statistics (`ha-smart-reports`) | Selecting the separate backend Calendar; reviewing and saving Smart Reports JSON / CSV locally |
 
 ## Screenshots
 
@@ -144,13 +144,13 @@ Update through HACS and reload the browser before comparing it with this README.
 |---|---|
 | ![Readable retained source, period and local dates](docs/screenshots/card-overview-v48-en-light.jpg) | ![Zachowany zakres i czytelne daty](docs/screenshots/card-overview-v48-pl-dark.jpg) |
 | ![Disabled server schedules and collapsed legacy controls](docs/screenshots/card-schedule-v48-en-light.jpg) | ![Wyłączone harmonogramy i osobny kalendarz serwera](docs/screenshots/card-schedule-v48-pl-dark.jpg) |
-| ![Empty SMTP history and separate local snapshots with friendly dates](docs/screenshots/card-history-v48-en-light.jpg) | ![Historia SMTP i odczyty sesji przeglądarki](docs/screenshots/card-history-v48-pl-dark.jpg) |
+| ![Empty send history and separate local snapshots with friendly dates](docs/screenshots/card-history-v48-en-light.jpg) | ![Historia wysyłek i odczyty sesji przeglądarki](docs/screenshots/card-history-v48-pl-dark.jpg) |
 | ![Actual server email and visible partial coverage](docs/screenshots/card-preview-v48-en-light.jpg) | ![Rzeczywista wiadomość i widoczna informacja o częściowych danych](docs/screenshots/card-preview-v48-pl-dark.jpg) |
 
 Captured from the actual 4.8.0 bundle on a disposable HA clone with synthetic data,
 HA Tools Email 2.3.1, and device-local Europe/Warsaw display time. The two test
 schedules are disabled and use Europe/Warsaw. No email was sent in this batch.
-The SMTP history is empty; the separate browser snapshot records a log read.
+The send history is empty; the separate browser snapshot records a log read.
 These Polish captures use the Language date setting (paź); System date formatting
 follows your device language even when your Home Assistant language differs.
 The embedded email is the actual server output and retains its own calendar.
@@ -173,19 +173,19 @@ history or a claim about a real household. Previewing did not send mail or save 
 |---|---|
 | ![Retained logs, filters and visible repetition counts](docs/screenshots/card-overview-light.png) | ![Retained logs in dark theme](docs/screenshots/card-overview-dark.png) |
 | ![Server calendar schedules and independent legacy controls](docs/screenshots/card-schedule-light.png) | ![Server schedules in dark theme](docs/screenshots/card-schedule-dark.png) |
-| ![Server SMTP attempt history and separate browser snapshots](docs/screenshots/card-history-light.png) | ![Attempt history in dark theme](docs/screenshots/card-history-dark.png) |
+| ![Send attempt history and separate browser snapshots](docs/screenshots/card-history-light.png) | ![Attempt history in dark theme](docs/screenshots/card-history-dark.png) |
 
 *Historical 4.6.0 overview/schedule/history UI rendered with synthetic data at a 500 px card width. The
-read-only screenshot harness has no Home Assistant or SMTP connection. Logs
+read-only screenshot harness has no connection to Home Assistant or a mail server. Logs
 show two unique problems and 21 retained HA occurrences; schedules show a
-server next-fire time and separate legacy controls. SMTP acceptance is not
+server next-fire time and separate legacy controls. Acceptance by the mail server is not
 inbox delivery. No real address, log entry or household data is shown.*
 
 ## Compatibility
 
 The Dashboard bundle requires Home Assistant Core **2024.5.0 or newer**. Log Email uses the frontend service-response API to read the centrally configured recipient; the frontend shipped with Core 2024.1.0 ignores that response argument. Core 2024.5.0 ships frontend 20240501.0 with support for it. These floors are qualified against the official Core/frontend contracts; an old Home Assistant instance was not run for this maintenance release.
 
-The separate integration's legacy basic send API is available from **HA Tools Email 2.1.2**. The manual Preview and Send controls introduced in this bundle's **4.7** release require **stable HA Tools Email 2.3.0 or newer**; the older basic API does not enable those controls. Server calendar schedules, summary calendar previews, attempt history and shared tariffs require **2.2.0 or newer**; previews of the actual composed email require **2.3.0 or newer**. The backend requires Core **2024.7.0 or newer**. Smart Reports works without SMTP. Energy Email is provided by Energy Optimizer and retains that product's compatibility requirements.
+The separate integration's legacy basic send API is available from **HA Tools Email 2.1.2**. The manual Preview and Send controls introduced in this bundle's **4.7** release require **stable HA Tools Email 2.3.0 or newer**; the older basic API does not enable those controls. Server calendar schedules, summary calendar previews, attempt history and shared tariffs require **2.2.0 or newer**; previews of the actual composed email require **2.3.0 or newer**. The backend requires Core **2024.7.0 or newer**. Smart Reports works without a mail server. Energy Email is provided by Energy Optimizer and retains that product's compatibility requirements.
 
 ## Installation
 
@@ -365,7 +365,7 @@ calendar date, period and reference in Full Energy, not through YAML options.
 Missing, invalid, unsupported or incomplete required statistics retain
 per-source status and coverage. Complete totals and costs stay unavailable
 when their required inputs are missing. A zero comparison baseline has no
-percentage; today's flat rate does not create a historical Recorder cost
+percentage; today's flat rate does not create a historical cost
 comparison.
 
 The export dialog previews filename, format, included/excluded fields and
@@ -381,7 +381,7 @@ Calendar's backend enforces its `energy_analysis` read policy and HA resource
 access. Household users may read and export locally when allowed; administrator
 settings, shared-tariff writes and email sending remain separate capabilities.
 Hiding a tab is presentation, not server ACL. Selected statistics use HA
-Recorder permissions.
+permissions for statistics.
 
 The visual editor exposes Title, Currency, Source mode, Open report in, View,
 Initial report, explicit total/device/cost IDs, Cost mode, Flat rate per kWh and
@@ -399,8 +399,8 @@ Energy Email options are documented in the
 That default report expects a configured Home Assistant Energy grid-import
 statistic, or explicit statistic roles as shown above. The separate
 **Calendar · HA Energy** report requires a compatible HA Tools Email backend
-and confirmed access; it does not require SMTP. `ha-log-email` needs the HA Tools
-Email integration and its SMTP settings saved once.
+and confirmed access; it does not require a mail server. `ha-log-email` needs the HA Tools
+Email integration and its mail server settings saved once.
 
 **What happens if the HA Tools Email integration isn't installed?**
 `ha-log-email` shows an inline banner explaining the
@@ -411,7 +411,7 @@ through your `notify:` platform instead.
 No. Server schedules in HA Tools Email 2.2+ run inside Home Assistant. Existing standalone automations also run without a browser, independently of those schedules. Review both paths to avoid duplicate sends. Opening the dashboard does not create an additional scheduler. Energy Email is maintained by Energy Optimizer.
 
 **Where do the emails actually go out through?**
-Your own SMTP server, configured once in the HA Tools Email integration.
+Your own mail server, configured once in the HA Tools Email integration.
 This plugin's cards never talk to any mail server directly — they use Home Assistant services and the integration's WebSocket commands.
 
 **Does this send data anywhere else, or use any CDN?**
@@ -452,11 +452,11 @@ MIT — see [LICENSE](LICENSE).
 
 ## Privacy and data
 
-The cards read Home Assistant logs and configured energy statistics. Reports and logs can reveal household activity, entity identifiers and error details. Sending through HA Tools Email transmits the selected content to your configured SMTP destination. Review recipients and content, and redact exports before sharing.
+The cards read Home Assistant logs and configured energy statistics. Reports and logs can reveal household activity, entity identifiers and error details. Sending through HA Tools Email transmits the selected content to your configured mail server. Review recipients and content, and redact exports before sharing.
 
 See [SECURITY.md](SECURITY.md) for safe vulnerability reporting and [NOTICE](NOTICE) for licensing notices.
 
-Smart Reports Selected-statistics ranges end at the last completed Recorder
+Smart Reports Selected-statistics ranges end at the last completed
 UTC hour. Missing boundary hours or buckets extending beyond the range withhold
 the complete total and estimated cost. Before the first completed hour, Today
 has an empty range and no data, including timezones with fractional-hour

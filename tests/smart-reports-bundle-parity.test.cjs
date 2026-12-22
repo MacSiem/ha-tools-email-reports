@@ -8,6 +8,7 @@ const crypto = require('node:crypto');
 const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 const { JSDOM } = require('jsdom');
+const { readableBundle } = require('./helpers/readable-bundle.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const VENDORED = path.join(ROOT, 'ha-smart-reports.js');
@@ -23,6 +24,7 @@ function fixtureRepo() {
   for (const relative of [...SOURCE_NAMES, 'generated-sources.json', 'ha-tools-email-reports.js', 'scripts/build-bundle.mjs', 'shared/ha-tools-card-layout.js']) {
     fs.copyFileSync(path.join(ROOT, relative), path.join(directory, relative));
   }
+  fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(directory, 'node_modules'));
   return directory;
 }
 
@@ -89,10 +91,10 @@ test('vendored Smart Reports matches its declared source digest and optional can
   }
 });
 
-// 4.10.3: Smart Reports 4.4.2 (byte copy of src/ha-smart-reports.js at the final standalone commit 081f1f0) and card layout 1.0.4.
-test('manifest pins Smart Reports 4.4.2 and card layout 1.0.4 with their digests', () => {
+// 4.10.4: Smart Reports 4.4.3 (byte copy of src/ha-smart-reports.js at the standalone commit 110ebea) and card layout 1.0.4.
+test('manifest pins Smart Reports 4.4.3 and card layout 1.0.4 with their digests', () => {
   const digest = relative => crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, relative))).digest('hex');
-  assert.deepEqual(MANIFEST['ha-smart-reports.js'], { owner: 'MacSiem/ha-smart-reports', path: 'ha-smart-reports.js', version: '4.4.2', sha256: '5b666f3fcbd9e43712bbaf092264de996ac6b7ffb93be0c4e6e9b05d77943a87', sourcePath: 'src/ha-smart-reports.js', sourceCommit: '081f1f0bbb503a392b1e0d6ed8f55ee8b4dd4154' });
+  assert.deepEqual(MANIFEST['ha-smart-reports.js'], { owner: 'MacSiem/ha-smart-reports', path: 'ha-smart-reports.js', version: '4.4.3', sha256: '432075caea69e3b6ebd157473757a42c274c846a123fc704475d5410f7683197', sourcePath: 'src/ha-smart-reports.js', sourceCommit: '110ebea8a2b3f19c59abc02679d7c6a3023d4a85' });
   assert.equal(digest('ha-smart-reports.js'), MANIFEST['ha-smart-reports.js'].sha256);
   assert.deepEqual(MANIFEST['ha-log-email.js'].sharedCardLayout, { path: 'shared/ha-tools-card-layout.js', version: '1.0.4', sha256: 'd20f816edec8c73720bcc5c4726f1997be417d1387d1d00f165248f4156010bd' });
   assert.equal(digest('shared/ha-tools-card-layout.js'), MANIFEST['ha-log-email.js'].sharedCardLayout.sha256);
@@ -103,7 +105,7 @@ test('manifest pins Smart Reports 4.4.2 and card layout 1.0.4 with their digests
 });
 
 test('bundle contains each source exactly once and --check is clean', () => {
-  const bundle = fs.readFileSync(BUNDLE, 'utf8');
+  const bundle = readableBundle();
   for (const name of ['ha-energy-email.js', 'ha-log-email.js', 'ha-smart-reports.js']) {
     // Each source is bundled without its own card layout copy; the bundle holds that module once.
     const source = fs.readFileSync(path.join(ROOT, name), 'utf8').trimEnd()
@@ -277,7 +279,7 @@ for (const name of ['ha-log-email.js', 'ha-smart-reports.js']) test(`DB1 builder
   repin(directory, name, original);
   const built = spawnSync(process.execPath, ['scripts/build-bundle.mjs'], { cwd: directory, encoding: 'utf8' });
   assert.equal(built.status, 0, built.stderr);
-  const bundle = fs.readFileSync(path.join(directory, 'ha-tools-email-reports.js'), 'utf8');
+  const bundle = readableBundle(directory);
   assert.equal(occurrences(bundle, '// HA_CARD_LAYOUT_START'), 1);
   assert.equal(occurrences(bundle, sharedLayoutBlock()), 1);
   assert.equal(occurrences(bundle, original.trimEnd().replace(sharedLayoutBlock(), '')), 1);
@@ -310,7 +312,7 @@ test('bundle header names the release and the vendored layout declares no VERSIO
   const release = MANIFEST['ha-log-email.js'].version;
   assert.equal(bundle.startsWith('/* GENERATED FILE'), true);
   assert.match(bundle, new RegExp(`^ \\* HA Tools Email Reports bundle v${release.replace(/\./g, '\\.')}$`, 'm'));
-  const block = bundle.split('// HA_CARD_LAYOUT_START\n')[1].split('\n// HA_CARD_LAYOUT_END')[0];
+  const block = readableBundle().split('// HA_CARD_LAYOUT_START\n')[1].split('\n// HA_CARD_LAYOUT_END')[0];
   assert.equal([...block.matchAll(/const VERSION = ['"]\d+\.\d+\.\d+['"]/g)].length, 0);
   assert.match(block, /^  const LAYOUT_VERSION = '1\.0\.4';$/m);
 });

@@ -80,7 +80,7 @@ for (const source of SOURCES) for (const language of ['en', 'pl']) for (const ad
 
 test('both sources carry the shared card layout 1.0.4 that words the notice (ha-tools-shared e2128b9)', () => {
   for (const source of SOURCES) {
-    const text = fs.readFileSync(path.join(ROOT, source), 'utf8');
+    const text = source === 'ha-tools-email-reports.js' ? require('./helpers/readable-bundle.cjs').readableBundle() : fs.readFileSync(path.join(ROOT, source), 'utf8');
     assert.equal(text.split('// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.4 SHA256 d20f816edec8c73720bcc5c4726f1997be417d1387d1d00f165248f4156010bd\n').length, 2, source);
     assert.ok(!text.includes('const LOG_ENTITY_REF'), `${source}: no own copy of the entity reference finder`);
   }

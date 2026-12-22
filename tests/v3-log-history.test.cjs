@@ -47,8 +47,8 @@ test('history opens without reads or writes; refresh uses the one persisted meta
     await f.card._refreshAttemptHistory();
     assert.deepEqual(JSON.parse(JSON.stringify(f.reads)), [{ type: 'ha_tools_email/get_attempt_history' }]);
     const content = f.card.shadowRoot.querySelector('.attempt-history').textContent;
-    assert.match(content, /Accepted by SMTP server/); assert.match(content, /does not confirm delivery/);
-    assert.match(content, /Scheduled/); assert.match(content, /Log digest/); assert.match(content, /Day 2026-10-11/);
+    assert.match(content, /Accepted by the mail server/); assert.match(content, /does not yet mean that the message reached the inbox/);
+    assert.match(content, /Scheduled/); assert.match(content, /Log report/); assert.match(content, /Day 2026-10-11/);
     const row = f.card.shadowRoot.querySelector('.attempt-history tbody tr');
     assert.equal(row.dataset.source, 'schedule'); assert.equal(row.dataset.kind, 'log_digest'); assert.equal(row.dataset.period, 'daily:2026-10-11');
     assert.match(content, /128/); assert.match(content, /90/); assert.match(content, /Oldest/); assert.match(content, /Newest/);
@@ -179,9 +179,9 @@ test('filters share retained model, respect cap and time bounds, never reread or
     const source=f.card.shadowRoot.getElementById('log-source'); source.value=source.options[1].value; source.dispatchEvent(new f.w.Event('change'));
     assert.equal(f.reads.length,1); assert.equal(f.writes.length,0);
     assert.match(f.card.shadowRoot.textContent,/Home Assistant log|Dziennik Home Assistant/); assert.doesNotMatch(f.card.shadowRoot.textContent,/system_log\/list/); assert.match(f.card.shadowRoot.textContent,/max_entries/);
-    assert.match(f.card.shadowRoot.textContent,/First retained/);assert.match(f.card.shadowRoot.textContent,/Last retained/);
+    assert.match(f.card.shadowRoot.textContent,/Oldest entry/);assert.match(f.card.shadowRoot.textContent,/Newest entry/);
     const emptyPeriod=f.card.shadowRoot.getElementById('log-period'); emptyPeriod.value='24h';emptyPeriod.dispatchEvent(new f.w.Event('change'));
-    assert.match(f.card.shadowRoot.textContent,/No retained entries for the selected period and filters/);
+    assert.match(f.card.shadowRoot.textContent,/No entries for the selected period and filters/);
   } finally {f.close();}
 });
 
@@ -190,10 +190,10 @@ test('sensor fallback is partial current-only, never fabricated period history',
   try {
     f.hass.states={'sensor.ha_log_summary':{attributes:{errors:[{message:'SENSOR',count:9}],warnings:[],total:9},last_updated:new Date(NOW).toISOString()}};
     f.hass.callWS=async()=>{throw Error('offline');}; await f.card._fetchLogData();
-    f.card.setActiveTab('overview'); assert.match(f.card.shadowRoot.textContent,/Partial.*current sensor snapshot/);
+    f.card.setActiveTab('overview'); assert.match(f.card.shadowRoot.textContent,/These are current counters only/);
     f.card._logFilters.period='7d'; f.card._render();
     assert.equal(f.card._retainedModel().rows.length,0);
-    assert.match(f.card.shadowRoot.textContent,/cannot establish the selected retained period/);
+    assert.match(f.card.shadowRoot.textContent,/not entries from the whole selected period/);
     assert.equal(f.card._logData.weekly,undefined);
   } finally {f.close();}
 });
@@ -224,7 +224,7 @@ test('browser snapshot counts are separate, allowlisted, and disappear on user c
   try {
     f.card._logHistory=[{ts:new Date(NOW).toISOString(),errors:1,warnings:2,total:3,subject:'SECRET'}];
     f.card.setActiveTab('history');
-    assert.match(f.card.shadowRoot.textContent,/Browser session log snapshots/); assert.match(f.card.shadowRoot.textContent,/not SMTP attempts/);
+    assert.match(f.card.shadowRoot.textContent,/Recently loaded counts/); assert.match(f.card.shadowRoot.textContent,/not send attempts/);
     assert.doesNotMatch(f.card.shadowRoot.textContent,/SECRET/);
     f.card._firstRender=true; f.card.hass={...f.hass,user:{id:'admin-b',is_admin:true}};
     assert.equal(f.card._logHistory.length,0);
@@ -281,27 +281,27 @@ test('pure factory keeps a successful empty history and exact boundary metadata 
   const factory=new Function(source.replace('export function ','function ')+'\nreturn createHaToolsEmailHistory;')();
   const h={user:{id:'admin',is_admin:true},connection:{connected:true},callWS:async()=>response([])};
   const controller=factory({clock:()=>NOW});await controller.refresh(h);
-  assert.equal(controller.state.status,'ready');assert.match(controller.render('en'),/No retained send attempts/);
+  assert.equal(controller.state.status,'ready');assert.match(controller.render('en'),/No saved send attempts/);
   h.callWS=async()=>response([attempt({timestamp:new Date(NOW-90*DAY).toISOString(),recipient_count:0})]);
   await controller.refresh(h);assert.equal(controller.state.status,'ready');
   assert.equal(controller.state.attempts[0].recipient_count,0);assert.equal(controller.state.attempts.length,1);
-  assert.match(controller.render('pl'),/Przyjęte przez serwer SMTP/);
+  assert.match(controller.render('pl'),/Przyjęte przez serwer poczty/);
 });
 
 test('retained coverage is concise while full count semantics stay in a collapsed disclosure',async()=>{
  const f=fixture();try{
   f.hass.callWS=async r=>{f.reads.push(r);return [entry(DAY/2),entry(3*DAY)]};
   await f.card._fetchLogData();f.card.setActiveTab('overview');const section=f.card.shadowRoot.querySelector('.retained-logs');
-  const limitation=[...section.querySelectorAll('p')].find(x=>/HA aggregate counts can include older repetitions/.test(x.textContent));assert.ok(limitation);
+  const limitation=[...section.querySelectorAll('p')].find(x=>/the count can include earlier repeats/.test(x.textContent));assert.ok(limitation);
   const detail=limitation.closest('details');assert.ok(detail,'complete limitations are collapsible');assert.equal(detail.open,false);
   const outside=[...section.querySelectorAll('p')].filter(x=>!x.closest('details')).map(x=>x.textContent).join(' ');
-  assert.match(outside,/Home Assistant log|Dziennik Home Assistant/);assert.match(outside,/24/);assert.match(outside,/retained|coverage|complete/i);assert.equal(f.reads.length,1);assert.equal(f.writes.length,0);
+  assert.match(outside,/Home Assistant log|Dziennik Home Assistant/);assert.match(outside,/24/);assert.match(outside,/keeps only recent entries/i);assert.equal(f.reads.length,1);assert.equal(f.writes.length,0);
  }finally{f.close()}
 });
 test('missing retained data warning is visible outside collapsed explanatory text',async()=>{
  const f=fixture();try{
   f.hass.callWS=async()=>{throw Error('offline')};await f.card._fetchLogData();f.card.setActiveTab('overview');
-  const section=f.card.shadowRoot.querySelector('.retained-logs');const warning=[...section.querySelectorAll('p')].find(x=>/Log data unavailable or not checked yet/.test(x.textContent));assert.ok(warning);assert.equal(warning.closest('details'),null);
+  const section=f.card.shadowRoot.querySelector('.retained-logs');const warning=[...section.querySelectorAll('p')].find(x=>/The log is unavailable or not loaded yet/.test(x.textContent));assert.ok(warning);assert.equal(warning.closest('details'),null);
  }finally{f.close()}
 });
 

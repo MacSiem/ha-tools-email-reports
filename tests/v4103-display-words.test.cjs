@@ -3,7 +3,7 @@
 // view's language, not Home Assistant keys, WebSocket commands or abbreviations. Each check failed
 // on 8b29ac6 (raw ERROR / WARNING options, "system_log/list", English support link in Polish,
 // "30s" / "1min", "Polling … persistent_notification", "IANA" / "DST" and the schedule ID up front,
-// "Next fire from server", "ha_tools_email (central config)", "SMTP attempt history").
+// "Next fire from server", "ha_tools_email (central config)", "Send history").
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

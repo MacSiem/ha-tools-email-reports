@@ -17,7 +17,8 @@ class PersistenceIsolationTest(unittest.TestCase):
                 source = (ROOT / relative_path).read_text(encoding="utf-8")
                 self.assertNotIn("window._haToolsPersistence", source)
                 self.assertNotIn("full impl in ha-tools-panel", source)
-                self.assertIn("haToolsPersistence", source)
+                # The served bundle is minified: local names change, the storage key does not.
+                self.assertIn("ha-log-email-", source)
 
     def test_energy_email_shim_keeps_no_state(self):
         # Since 4.5.0 ha-energy-email.js only forwards to Energy Optimizer's card.

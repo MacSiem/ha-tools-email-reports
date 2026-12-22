@@ -5,7 +5,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.join(__dirname, '..');
-const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
+const { readableBundle } = require('./helpers/readable-bundle.cjs');
+// The served bundle is minified, so its source text is checked in the readable form of the same build.
+const read = file => file === 'ha-tools-email-reports.js' ? readableBundle() : fs.readFileSync(path.join(ROOT, file), 'utf8');
 const { createFormatUi } = require('../shared/ha-tools-format.js');
 const { createCardLayoutV1 } = require('../shared/ha-tools-card-layout.js');
 const SOURCES = ['ha-log-email.js', 'ha-tools-email-reports.js'];
@@ -48,7 +50,7 @@ test('K5: a button or tile name that is cut off has the full name in its title, 
   for (const file of SOURCES) assert.ok(read(file).includes('<span class="hat-l-name" title="${esc(name)}">'), file);
 });
 
-test('the bundle carries Smart Reports 4.4.2 with its kit fixes', () => {
+test('the bundle carries Smart Reports 4.4.3 with its kit fixes', () => {
   const bundle = read('ha-tools-email-reports.js');
   assert.match(bundle, /Energy is not configured\. Set it up in Settings → Dashboards → Energy/);
   assert.match(bundle, /The HA Tools Email integration is not installed\. It adds the calendar report/);

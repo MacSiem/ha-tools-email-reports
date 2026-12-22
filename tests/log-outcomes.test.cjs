@@ -101,9 +101,8 @@ for (const action of ['daily', 'weekly', 'monthly', 'smtp']) {
       const visible = f.card.shadowRoot.querySelector('[data-email-result]');
       assert.equal(visible.dataset.emailResult, 'unconfirmed');
       assert.match(visible.textContent, /Unconfirmed/);
-      assert.match(visible.textContent, /Delivery unconfirmed/);
-      if (outcome === 'resolve') assert.match(visible.textContent, /Request completed/);
-      else assert.match(visible.textContent, /request outcome could not be confirmed/);
+      if (outcome === 'resolve') assert.match(visible.textContent, /arrival in the inbox is not confirmed/);
+      else assert.match(visible.textContent, /not known whether the message was sent/);
       assert.equal(visible.querySelector('[data-result-state="success"]'), null);
       assert.equal(f.card.shadowRoot.activeElement?.id, buttonId(action));
       assert.equal(f.card.shadowRoot.activeElement.disabled, false);
@@ -112,10 +111,10 @@ for (const action of ['daily', 'weekly', 'monthly', 'smtp']) {
       f.card.hass = { ...f.hass, locale: { language: 'pl' } };
       const polish = f.card.shadowRoot.querySelector('[data-email-result]');
       assert.match(polish.textContent, /Niepotwierdzony/);
-      assert.match(polish.textContent, /Dostarczenie niepotwierdzone/);
-      assert.doesNotMatch(polish.textContent, /Request completed|Delivery unconfirmed/);
+      assert.match(polish.textContent, /dotarcie do skrzynki nie jest potwierdzone|Nie wiadomo, czy wiadomość została wysłana/);
+      assert.doesNotMatch(polish.textContent, /Sending finished|not known whether/);
       f.card.hass = f.hass;
-      assert.match(f.card.shadowRoot.querySelector('[data-email-result]').textContent, /Delivery unconfirmed/);
+      assert.match(f.card.shadowRoot.querySelector('[data-email-result]').textContent, outcome === 'resolve' ? /arrival in the inbox is not confirmed/ : /not known whether the message was sent/);
       assert.equal(f.requests.length, 1, 'locale changes never resend');
     } finally { await f.close(); }
   });
@@ -252,9 +251,9 @@ for (const action of ['daily', 'weekly', 'monthly']) test(`${action}: missing lo
     assert.equal(f.requests[0][2].cadence, action);
     await f.settle();
     assert.equal(resultOf(f.card, action).status, 'unconfirmed');
-    assert.match(f.card.shadowRoot.querySelector('[data-email-result]').textContent, /Delivery unconfirmed/);
+    assert.match(f.card.shadowRoot.querySelector('[data-email-result]').textContent, /arrival in the inbox is not confirmed/);
     f.card.hass = { ...f.hass, locale: { language: 'pl' } };
-    assert.match(f.card.shadowRoot.querySelector('[data-email-result]').textContent, /Dostarczenie niepotwierdzone/);
+    assert.match(f.card.shadowRoot.querySelector('[data-email-result]').textContent, /dotarcie do skrzynki nie jest potwierdzone|Nie wiadomo, czy wiadomość została wysłana/);
     assert.equal(f.requests.length, 1);
   } finally { await f.close(); }
 });

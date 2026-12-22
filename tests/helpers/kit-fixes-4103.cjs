@@ -79,5 +79,17 @@ DISPLAY_RENDER_FIXES.pl.push(FOOTER_PADDING,
   ['dodaj w <a href="/config/integrations">Urządzenia oraz usługi</a>, następnie ustaw SMTP w Konfiguruj.', 'dodaj w <a href="/config/integrations">Ustawieniach → Urządzenia oraz usługi</a>, a potem ustaw pocztę w <b>Konfiguruj</b>.']);
 const renderLanguage = html => /Przegląd|Ostrzeżenia|Harmonogram|Dziennik systemowy/.test(html) ? 'pl' : 'en';
 const applyFixes = (text, list) => list.reduce((out, [from, to]) => out.split(from).join(to), text);
-const applyRenderFixes = html => applyFixes(html, DISPLAY_RENDER_FIXES[renderLanguage(html)]);
+// 4.10.4: plain wording (tests/fixtures/v4104-texts.json, reviewed [before, after] pairs), the labelled exact
+// time and the style of the "Show more" row. Longest text first, so a short text never cuts into a longer one.
+const V4104_TEXTS = require('../fixtures/v4104-texts.json').filter(([from]) => from.length > 9).sort((a, b) => b[0].length - a[0].length);
+const V4104_RENDER_FIXES = [
+ ['.server-schedule-actions { display: flex; flex-wrap: wrap; gap: 8px; }', '.server-schedule-actions { display: flex; flex-wrap: wrap; gap: 8px; }\n.server-schedule-more { align-items: center; margin-block: 12px; }\n.server-schedule-more p { margin: 0; }'],
+ ['      <p>No data for log schedules.</p>', '      \n      <p>You have no schedules yet. Create the first one with “New schedule”.</p>'],
+ ['      <p>Brak danych harmonogramów dziennika.</p>', '      \n      <p>Nie masz jeszcze harmonogramów. Utwórz pierwszy przyciskiem „Nowy harmonogram”.</p>'],
+];
+const applyRenderFixes = html => {
+ const language = renderLanguage(html), list = applyFixes(html, DISPLAY_RENDER_FIXES[language]);
+ const exact = ['<p>ISO: ', language === 'pl' ? '<p>Dokładny czas (UTC): ' : '<p>Exact time (UTC): '];
+ return applyFixes(html.includes('.server-schedule-more {') ? list : applyFixes(list, V4104_RENDER_FIXES), [...V4104_TEXTS, exact]);
+};
 module.exports = { KIT_FIXES, KIT_SOURCE_FIXES, SR3_SOURCE_FIXES, KIT_RENDER_FIXES, DISPLAY_RENDER_FIXES, applyFixes, applyRenderFixes };

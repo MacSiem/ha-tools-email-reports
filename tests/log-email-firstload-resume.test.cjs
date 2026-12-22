@@ -160,7 +160,7 @@ test('fallback sensor without either typed record list is unavailable, not a zer
       assert.equal(data.unavailable, true);
       f.card._logData = data; f.card._render();
       assert.equal(f.card._retainedModel().unavailable, true);
-      assert.doesNotMatch(f.card.shadowRoot.textContent, /0 current snapshot rows/);
+      assert.doesNotMatch(f.card.shadowRoot.textContent, /0 current entrys/);
     }
     f.hass.states['sensor.ha_log_summary'].attributes = { errors: [], warnings: [], total: 0 };
     const zero = f.card._getLogFromSensor(); assert.equal(zero.total, 0); assert.ok(!zero.unavailable);

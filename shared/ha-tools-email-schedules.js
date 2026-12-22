@@ -56,7 +56,7 @@ export function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 80
     key === 'channels' ? JSON.stringify(expected.channels || ['email']) === JSON.stringify(actual.channels || ['email']) : Object.prototype.hasOwnProperty.call(expected, key) ? actual[key] === expected[key] : key !== 'timezone' || actual[key] === undefined) &&
     (pendingRecipients === null || JSON.stringify(pendingRecipients) === JSON.stringify(privateRows.get(expected.id)));
   const cleanRows = result => {
-    if (!result || !Array.isArray(result.schedules) || result.schedules.length > 500) throw { code: 'invalid_response' };
+    if (!result || !Array.isArray(result.schedules) || result.schedules.length > 5000) throw { code: 'invalid_response' };
     const ids = new Set(), nextPrivate = new Map();
     const cleanList = result.schedules.map(raw => {
       if (!raw || typeof raw.id !== 'string' || !/^[\w.:-]{1,255}$/.test(raw.id) || ids.has(raw.id) || typeof raw.kind !== 'string') throw { code: 'invalid_response' };
@@ -92,6 +92,9 @@ export function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 80
     return version.every(Number.isSafeInteger) && version.join('.') === manifest.version && (version[0] > 2 || version[0] === 2 && version[1] >= minimumMinor);
   };
   const unavailable = error => ['unknown_command', 'not_found'].includes(error?.code);
+  // HA Tools Email 2.5.1+ answers with this code while it is installed but not running.
+  const notLoaded = error => error?.code === 'not_loaded' ||
+    (error?.translation_domain === 'ha_tools_email' && error?.translation_key === 'not_loaded');
   const read = () => {
     if (!allowed()) return Promise.resolve();
     if (typeof hass.callWS !== 'function') { checked = true; status = { state: 'not_checked', reason: 'unavailable' }; notify(); return Promise.resolve(); }
@@ -104,6 +107,8 @@ export function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 80
         if (epoch !== token.epoch || reading !== token || !allowed()) return;
         mailCompatible = supportsCalendar(manifest, 3);
         if (!supportsCalendar(manifest)) throw { code: 'not_found' };
+        // The whole list, without offset and limit: every version answers it the same way (before 2.5.1 the extra
+        // keys are refused as invalid_format), and a page would also count schedules of the other report type.
         const response = await request(source, { type: 'ha_tools_email/list_schedules' }, token);
         if (epoch !== token.epoch || reading !== token || !allowed()) return;
         rows = cleanRows(response); calendarCompatible = true;
@@ -117,7 +122,7 @@ export function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 80
         if (epoch !== token.epoch || reading !== token || !allowed()) return;
         rows = []; privateRows.clear();
         status = { state: pendingExpected ? 'unconfirmed' : 'not_checked',
-          reason: unavailable(error) ? 'unavailable' : error?.code === 'request_timeout' ? 'read_timeout' : 'read_failed' };
+          reason: notLoaded(error) ? 'not_loaded' : unavailable(error) ? 'unavailable' : error?.code === 'request_timeout' ? 'read_timeout' : 'read_failed' };
       } finally { if (epoch === token.epoch && reading === token) { reading = null; notify(); } }
     })();
     notify(); return token.promise;
@@ -155,9 +160,9 @@ export function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 80
       await read();
     } catch (error) {
       if (requestEpoch !== epoch || !allowed()) return;
-      const rejected = ['invalid_payload', 'unauthorized', 'unknown_command', 'not_found'].includes(error?.code);
+      const rejected = notLoaded(error) || ['invalid_payload', 'unauthorized', 'unknown_command', 'not_found'].includes(error?.code);
       if (rejected) { pendingExpected = null; pendingRecipients = null; }
-      status = { state: rejected ? 'error' : 'unconfirmed', reason: rejected ? 'save_rejected' : 'write_unknown' };
+      status = { state: rejected ? 'error' : 'unconfirmed', reason: notLoaded(error) ? 'not_loaded' : rejected ? 'save_rejected' : 'write_unknown' };
     } finally { if (requestEpoch === epoch) { writing = false; notify(); } }
   };
   const previewRead = (manual = null) => {
@@ -236,7 +241,7 @@ export function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 80
         previewStatus = { state: response.source.complete ? (storedCoverage || response.source.retained_entries ? 'success' : 'no_data') : 'partial', reason: 'loaded' };
       } catch (error) {
         if (epoch !== token.epoch || previewing !== token || !allowed()) return;
-        preview = null; previewStatus = { state: 'not_checked', reason: error?.code === 'mail_upgrade_required' ? 'mail_upgrade_required' : unavailable(error) ? 'unavailable' : error?.code === 'request_timeout' ? 'read_timeout' : 'read_failed' };
+        preview = null; previewStatus = { state: 'not_checked', reason: notLoaded(error) ? 'not_loaded' : error?.code === 'mail_upgrade_required' ? 'mail_upgrade_required' : unavailable(error) ? 'unavailable' : error?.code === 'request_timeout' ? 'read_timeout' : 'read_failed' };
       } finally { if (epoch === token.epoch && previewing === token) { previewing = null; notify(); } }
     })();
     notify(); return token.promise;
@@ -320,9 +325,9 @@ export function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 80
         if (requestEpoch === epoch && allowed()) await read();
       } catch (error) {
         if (requestEpoch !== epoch || !allowed()) return;
-        const rejected = ['invalid_payload', 'unauthorized', 'unknown_command', 'not_found'].includes(error?.code);
+        const rejected = notLoaded(error) || ['invalid_payload', 'unauthorized', 'unknown_command', 'not_found'].includes(error?.code);
         if (rejected) pendingExpected = null;
-        status = { state: rejected ? 'error' : 'unconfirmed', reason: rejected ? 'save_rejected' : 'write_unknown' };
+        status = { state: rejected ? 'error' : 'unconfirmed', reason: notLoaded(error) ? 'not_loaded' : rejected ? 'save_rejected' : 'write_unknown' };
       } finally { if (requestEpoch === epoch) { writing = false; notify(); } }
     },
     model() { return { rows: rows.map(cloneRow), draft: draft ? cloneRow(draft) : null, status: { ...status },

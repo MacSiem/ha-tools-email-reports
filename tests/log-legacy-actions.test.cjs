@@ -64,7 +64,7 @@ for (const cadence of ['daily', 'weekly']) for (const initial of ['on', 'off']) 
       assert.equal(f.requests[0][2].entity_id, entity(cadence));
       assert.equal(f.requests[0][4], false, 'suppress raw HA error notification');
       assert.equal(visibleResult(f).dataset.legacyResult, 'not_checked');
-      assert.match(visibleResult(f).textContent, /Not checked.*requested.*unconfirmed/s);
+      assert.match(visibleResult(f).textContent, /Not checked.*Turning the automation.*Changing/s);
       anchor(f);
       for (const other of ['daily', 'weekly']) {
         const button = f.card.shadowRoot.getElementById(buttonId(other));
@@ -78,12 +78,12 @@ for (const cadence of ['daily', 'weekly']) for (const initial of ['on', 'off']) 
       const expected = outcome === 'echo' ? 'success' : 'unconfirmed';
       assert.equal(visibleResult(f).dataset.legacyResult, expected);
       assert.equal(f.card._legacyStatus.reason, { echo: 'state_confirmed', unchanged: 'state_unconfirmed', reject: 'transport_unknown' }[outcome]);
-      assert.match(visibleResult(f).textContent, initial === 'on' ? /Disable requested/ : /Enable requested/);
-      assert.match(visibleResult(f).textContent, outcome === 'echo' ? /Success.*confirms the requested state/s : /Unconfirmed/);
+      assert.match(visibleResult(f).textContent, initial === 'on' ? /Turning the automation off/ : /Turning the automation on/);
+      assert.match(visibleResult(f).textContent, outcome === 'echo' ? /Success.*Done/s : /Unconfirmed/);
       assert.equal(f.card.shadowRoot.querySelector('details.schedule-legacy').open,true,'action result and focus remain reachable');
       assert.equal(f.card.shadowRoot.activeElement?.id, buttonId(cadence));
       assert.equal(f.card.shadowRoot.activeElement.disabled, false);
-      if (outcome === 'echo') assert.match(f.card.shadowRoot.activeElement.textContent, initial === 'on' ? /Enable legacy/ : /Disable legacy/);
+      if (outcome === 'echo') assert.match(f.card.shadowRoot.activeElement.textContent, initial === 'on' ? /Enable older/ : /Disable older/);
       assert.doesNotMatch(f.card.shadowRoot.innerHTML + JSON.stringify(f.card._legacyStatus) + JSON.stringify(f.logs), /private-host|fixture-secret|private@example|onerror=alert/);
       assert.equal(f.requests.length, 1, 'no retries');
       assert.equal(f.writes.some(msg => /set_schedule|send_now/.test(msg.type)), false);
@@ -154,11 +154,11 @@ test('pending and completed reasons translate in current PL/EN; new attempt remo
   try {
     f.start();
     f.card.hass = { ...f.hass, locale: { language: 'pl' } };
-    assert.match(visibleResult(f).textContent, /Nie sprawdzono.*Żądanie włączenia.*niepotwierdzona/s); anchor(f);
+    assert.match(visibleResult(f).textContent, /Nie sprawdzono.*Włączanie automatyzacji.*Trwa zmiana/s); anchor(f);
     await f.settle();
-    assert.match(visibleResult(f).textContent, /Niepotwierdzony.*nie potwierdza/s);
+    assert.match(visibleResult(f).textContent, /Niepotwierdzony.*nie potwierdził/s);
     f.card.hass = f.hass;
-    assert.match(visibleResult(f).textContent, /Unconfirmed.*Enable requested.*does not confirm/s);
+    assert.match(visibleResult(f).textContent, /Unconfirmed.*Turning the automation on.*did not confirm/s);
     f.start('weekly');
     assert.equal(f.card.shadowRoot.querySelectorAll('[data-legacy-result]').length, 1);
     assert.equal(visibleResult(f).dataset.legacyResult, 'not_checked');
@@ -222,9 +222,9 @@ test('transport rejection stays Unconfirmed even when an entity echo arrives; Po
   try {
     f.start(); f.echo('daily', 'off'); await f.settle('reject');
     assert.equal(visibleResult(f).dataset.legacyResult, 'unconfirmed');
-    assert.match(visibleResult(f).textContent, /Niepotwierdzony.*Żądanie wyłączenia.*Zmiana stanu niepotwierdzona/s);
+    assert.match(visibleResult(f).textContent, /Niepotwierdzony.*Wyłączanie automatyzacji.*Nie wiadomo, czy zmiana się udała/s);
     f.card.hass = { ...f.card._hass, locale: { language: 'en' } };
-    assert.match(visibleResult(f).textContent, /Unconfirmed.*Disable requested.*State change unconfirmed/s);
+    assert.match(visibleResult(f).textContent, /Unconfirmed.*Turning the automation off.*not known whether the change worked/s);
     assert.doesNotMatch(f.card.shadowRoot.innerHTML + JSON.stringify(f.logs), /private-host|fixture-secret|private@example/);
     assert.equal(f.requests.length, 1);
   } finally { await f.close(); }
@@ -235,7 +235,7 @@ test('confirmed state result translates to Polish without another toggle', async
   try {
     f.start(); f.echo('daily', 'on'); await f.settle();
     f.card.hass = { ...f.card._hass, locale: { language: 'pl' } };
-    assert.match(visibleResult(f).textContent, /Sukces.*Żądanie włączenia.*potwierdza żądany stan/s);
+    assert.match(visibleResult(f).textContent, /Sukces.*Włączanie automatyzacji.*Gotowe/s);
     assert.equal(f.requests.length, 1);
   } finally { await f.close(); }
 });

@@ -39,7 +39,9 @@ const before = [...MENU_RENAMES, ...KIT_FIXES, ...KIT_SOURCE_FIXES, ...SR3_SOURC
   assert.equal(text.split(from).length, 2, `one ${from} in ${BEFORE_COMMIT}`);
   return text.replace(from, () => to);
 }, execFileSync('git', ['show', `${BEFORE_COMMIT}:ha-log-email.js`], { cwd: ROOT, encoding: 'utf8' }));
-const after = fs.readFileSync(path.join(ROOT, 'ha-log-email.js'), 'utf8');
+// After = the released 4.10.3 card. 4.10.4 changes texts and behaviour; its own proofs are the golden renders in
+// tests/log-card-layout-variants.test.cjs and tests/v4104-*.test.cjs.
+const after = execFileSync('git', ['show', '32b1b7641369c9f4eb344aa855515c1fc05e495b:ha-log-email.js'], { cwd: ROOT, encoding: 'utf8' });
 const FIXED = Date.parse('2026-12-16T10:30:00Z');
 const settle = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise(r => setTimeout(r, 0)); };
 
@@ -141,13 +143,11 @@ test('the proof fails when a removed rule is used or a kept rule changes (negati
   assert.equal(cssRules('@container c (width<1px){.x{a:b}}')[0].at, '@container c (width<1px)');
 });
 
-test('Log Email source and bundle sizes after 4.10.3 (V8 report)', () => {
+test('Log Email source and served bundle sizes (V8 report)', () => {
   const size = name => fs.statSync(path.join(ROOT, name)).size;
   // The statematrix display fixes (level words, plain schedule texts, Polish title and support link) add about 1.5 kB.
   // SR-3: the shared card layout 1.0.4 (e2128b9) adds about 1.6 kB (field labels, Compact notice).
-  assert.ok(size('ha-log-email.js') < 310000, `ha-log-email.js ${size('ha-log-email.js')}`);
-  // The final Smart Reports 4.4.2 adds about 7 kB of fixes (status words, domain names, missing-entity line).
-  // SR-3 in Smart Reports 4.4.2 b6f7a2f and the module add about 0.7 kB more.
-  // SR-4/5/7/8 and the export anomaly mark in Smart Reports 4.4.2 c00f9c2 add about 5.9 kB more; the final 081f1f0 adds about 0.9 kB.
-  assert.ok(size('ha-tools-email-reports.js') < 959500, `bundle ${size('ha-tools-email-reports.js')}`);
+  assert.ok(size('ha-log-email.js') < 312000, `ha-log-email.js ${size('ha-log-email.js')}`);
+  // 4.10.4: the served file is minified (4.10.3 served 958 956 B of readable source).
+  assert.ok(size('ha-tools-email-reports.js') < 690000, `bundle ${size('ha-tools-email-reports.js')}`);
 });

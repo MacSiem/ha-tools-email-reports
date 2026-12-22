@@ -108,7 +108,7 @@ test('read timeout is bounded and late list cannot replace explicit fresh read',
   await f.controller.refresh();pending.resolve({schedules:[row({id:'stale'})]});await settle();assert.equal(f.controller.model().rows[0].id,'fresh');
 });
 test('oversized or malformed schedule list cannot enable New or expose private metadata',async t=>{
-  const f=fixture(t,{rows:Array.from({length:501},(_,i)=>row({id:'energy-'+i}))});await f.controller.refresh();f.controller.create();
+  const f=fixture(t,{rows:Array.from({length:5001},(_,i)=>row({id:'energy-'+i}))});await f.controller.refresh();f.controller.create();
   assert.equal(f.controller.model().draft,null);assert.equal(f.controller.model().status.state,'not_checked');assert.deepEqual(json(f.controller.model().rows),[]);
 });
 test('Cancel invalidates a pending preview without changing persisted row or writing',async t=>{

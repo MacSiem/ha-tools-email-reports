@@ -47,7 +47,7 @@ for(const source of ['ha-log-email.js','ha-tools-email-reports.js']){
  test(`${source}: server acceptance is distinct from inbox delivery`,async t=>{
   const f=fixture(t,source);await settle();f.respond(m=>m.type==='manifest/get'?{domain:'ha_tools_email',version:'2.3.0'}:{ok:true,status:'accepted_by_smtp',attempt_id:'synthetic-attempt'});
   await f.card._sendEmailNow('daily');assert.equal(f.card._sendStatus.status,'success');assert.equal(f.card._sendStatus.reason,'accepted_by_smtp');
-  assert.match(f.card._renderEmailResult(f.card._sendStatus),/Inbox delivery remains unconfirmed/);
+  assert.match(f.card._renderEmailResult(f.card._sendStatus),/Arrival in the inbox is not confirmed/);
   f.card._config.max_entries=2000;assert.equal(f.card._mailSelection().max_entries,1000);
  });
  test(`${source}: transport failure remains UNKNOWN without automatic retry`,async t=>{

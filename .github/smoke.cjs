@@ -74,7 +74,8 @@ const delay = (ms) => new Promise(r => setTimeout(r, ms));
     }
     for (const t of tagsIn(code)) targets.push({ file: f, tag: t });
   }
-  const bundle = fs.readFileSync(path.join(ROOT, 'ha-tools-email-reports.js'), 'utf8');
+  // The served bundle is minified; the readable form comes from the same build (its --check gate proves the served file).
+  const bundle = require('child_process').execFileSync(process.execPath, ['scripts/build-bundle.mjs', '--readable'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   for (const sourceName of ['ha-energy-email.js', 'ha-log-email.js', 'ha-smart-reports.js']) {
     const source = fs.readFileSync(path.join(ROOT, sourceName), 'utf8');
     // The bundle holds the shared card layout module once, so each source is bundled without its own copy.

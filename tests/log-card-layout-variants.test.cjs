@@ -172,8 +172,8 @@ test('4.10.0 full card without entities stays byte for byte; with entities only 
 
 test('full card header: 24 h counts from entities above the current HA log badge (EN and PL)', async t => {
   for (const [language, line, badge] of [
-    ['en', '972 errors · 259 warnings in the last 24 h', 'Current HA log: No retained problems'],
-    ['pl', '972 błędy · 259 ostrzeżeń z ostatnich 24 h', 'Bieżący log HA: Brak zachowanych problemów'],
+    ['en', '972 errors · 259 warnings in the last 24 h', 'Current HA log: No problems'],
+    ['pl', '972 błędy · 259 ostrzeżeń z ostatnich 24 h', 'Bieżący log HA: Brak problemów'],
   ]) {
     const window = page(t);
     const { entities, states } = contractEntities({ errors: '972', warnings: '259' });
@@ -204,7 +204,7 @@ test('full card header follows entity updates in place and returns to the 4.10.0
   card.hass = { ...hass, entities: {}, states: {} };
   assert.equal(card.shadowRoot.querySelector('[data-log-window]'), null);
   assert.equal(card.shadowRoot.querySelector('[data-log-current]'), null);
-  assert.equal(text(card.shadowRoot.querySelector('.header-badge')), 'No retained problems');
+  assert.equal(text(card.shadowRoot.querySelector('.header-badge')), 'No problems');
 });
 
 test('full card header: unknown counters, hidden header, schedule tab and household members', async t => {
@@ -514,7 +514,7 @@ test('editor: ha-form schema with size, title, recipient, tabs and appearance; m
   const names = []; const walk = list => list.forEach(item => item.schema ? walk(item.schema) : names.push(item.name)); walk(form.schema);
   for (const name of ['variant', 'title', 'email_recipient', 'tabs', 'default_tab', 'appearance', 'accent', 'show_header', 'show_support', 'tap_target']) assert.ok(names.includes(name), name);
   assert.equal(names.includes('show_help'), false);
-  assert.equal(form.computeLabel({ name: 'email_recipient' }), 'Odbiorca e-mail (puste = ustawienie centralne)');
+  assert.equal(form.computeLabel({ name: 'email_recipient' }), 'Odbiorca e-mail (puste = odbiorca z HA Tools Email)');
   assert.equal(form.computeLabel({ name: 'variant' }), 'Rozmiar karty');
   // Choosing a size, then clearing it, restores the original YAML exactly.
   const emit = value => form.dispatchEvent(new window.CustomEvent('value-changed', { detail: { value } }));
@@ -622,14 +622,14 @@ test('show_title: false hides only the header icon and title; the 24 h line and 
     assert.equal(header.querySelector('.header-icon, .header-title'), null, `${source}: no icon or title`);
     assert.doesNotMatch(text(card.shadowRoot), /System logs/);
     assert.equal(text(header.querySelector('[data-log-window]')), '972 errors · 259 warnings in the last 24 h');
-    assert.equal(text(header.querySelector('.header-badge[data-log-current]')), 'Current HA log: No retained problems');
+    assert.equal(text(header.querySelector('.header-badge[data-log-current]')), 'Current HA log: No problems');
     assert.ok(card.shadowRoot.querySelector('.tabs [data-tab="overview"]'), 'tabs stay');
     // Without the counters the header keeps only the badge.
     const plainCard = mount(window, { type: 'custom:ha-log-email', show_title: false }, makeHass({ logs: [] }).hass);
     await settle();
     const plainHeader = plainCard.shadowRoot.querySelector('.header');
     assert.equal(plainHeader.querySelector('.header-icon, .header-title'), null);
-    assert.equal(text(plainHeader.querySelector('.header-badge')), 'No retained problems');
+    assert.equal(text(plainHeader.querySelector('.header-badge')), 'No problems');
   }
 });
 

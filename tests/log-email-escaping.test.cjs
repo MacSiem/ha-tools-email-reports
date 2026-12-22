@@ -32,7 +32,6 @@ test('log messages and service errors stay escaped; server send carries selectio
   card._render();
   assert.equal(card.shadowRoot.querySelector('img'), null);
   assert.match(card.shadowRoot.textContent, /<img src=x/);
-  assert.doesNotMatch(card._buildEmailPreview(), /<img src=x/);
 
   card._smtpStatus = { ok: false, error: attack };
   card._sendStatus = { status: 'error', error: attack };

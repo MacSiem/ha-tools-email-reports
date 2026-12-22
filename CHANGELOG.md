@@ -1,5 +1,18 @@
 # Changelog — HA Tools — Email & Reports
 
+## 4.10.4 (2026-12-22)
+
+- The card file is about 28% smaller (685 kB instead of 959 kB), so dashboards load faster. All functions stay. The readable source files are in the repository.
+- **Many schedules:** the **Schedule** tab shows 25 schedules at a time with **Show more** and a counter ("Shown 25 of 120"). The page does not jump when you show more. **Edit** and **New schedule** now bring the edit form into view, and **Cancel** takes you back to the schedule you were editing. A list of more than 500 schedules can be shown too. This works with every supported version of HA Tools Email.
+- **HA Tools Email installed but not running:** the card now says so and tells you what to do (**Settings → Devices & services → HA Tools Email**, then reload it, turn it on or add it again) in schedules, previews, the send history, **Send now** and the test email, instead of a general error. Household members are asked to turn to an administrator. The full message needs HA Tools Email 2.5.1.
+- **Simpler texts** in English and Polish in Log Email: schedules, preview, send results and the send history now use everyday words.
+- The Smart Reports card in this bundle is now Smart Reports 4.4.3, with simpler texts and clear messages when a household member has no access to the energy data. See the Smart Reports changelog for details.
+
+**Fixed**
+
+- The email preview shows the report period in the report's own time zone. Before, a browser in another time zone could show the period starting at a wrong hour or on a wrong day.
+- The preview of older HA Tools Email versions names its source **Home Assistant log** instead of "system_log".
+
 ## 4.10.3 (2026-12-20)
 
 - Small Log Email cards in a warning or error state get a light background tint in the state colour (amber or red), not only a coloured icon. It covers Button, Tile and Compact and also `appearance: flat`; the tint is mixed from the theme's `--warning-color` and `--error-color` so the text keeps readable contrast in light and dark themes, and themes can override it with `--ha-tools-warn-tint` and `--ha-tools-error-tint`. This comes from the shared HA Tools card layout 1.0.4.

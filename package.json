@@ -8,6 +8,7 @@
     "build:check": "node scripts/build-bundle.mjs --check"
   },
   "devDependencies": {
+    "esbuild": "0.25.12",
     "jsdom": "24.1.3"
   }
 }

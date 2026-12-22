@@ -35,7 +35,7 @@ for (const tab of ['schedule', 'preview']) test(`${tab} resumes after real remov
     assert.equal(f.calls.filter(x => x === 'ha_tools_email/list_schedules').length, 2);
     f.card.shadowRoot.getElementById('schedule-refresh').click(); await settle();
     assert.equal(f.calls.filter(x => x === 'ha_tools_email/list_schedules').length, 3);
-    assert.match(f.card.shadowRoot.textContent, /Data read from the server/);
+    assert.match(f.card.shadowRoot.textContent, /Schedules loaded/);
   } else {
     f.card.shadowRoot.getElementById('btn-refresh-preview').click(); await settle();
     assert.equal(f.calls.filter(x => x === 'ha_tools_email/preview_log_digest').length, 1);

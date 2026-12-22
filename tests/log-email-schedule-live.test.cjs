@@ -87,8 +87,8 @@ for (const file of ['ha-log-email.js', 'ha-tools-email-reports.js']) {
     assert.match(legacy(), /Disabled/);
     hass = push(hass, 2, { 'automation.ha_tools_log_email_daily': { state: 'on', attributes: {} } }); f.card.hass = hass;
     assert.match(legacy(), /Enabled/);
-    assert.match(legacy(), /Duplicate reports are possible/);
+    assert.match(legacy(), /report may arrive twice/);
     hass = push(hass, 3, { 'automation.ha_tools_log_email_weekly': { state: 'off', attributes: {} } }); f.card.hass = hass;
-    assert.equal((legacy().match(/Disable legacy automation|Enable legacy automation/g) || []).length, 2, 'new weekly entity appears');
+    assert.equal((legacy().match(/Disable older automation|Enable older automation/g) || []).length, 2, 'new weekly entity appears');
   });
 }

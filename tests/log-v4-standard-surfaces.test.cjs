@@ -98,18 +98,18 @@ test('W8 SMTP history has a compact honest source summary and closed full explan
   const f = await fixture(t); f.card.setActiveTab('history'); f.root.getElementById('history-refresh').click(); await settle();
   const section = f.root.querySelector('.attempt-history'), summary = section.querySelector('[data-source-summary]');
   assert.ok(summary); assert.match(summary.textContent, /Home Assistant|server/i); assert.match(summary.textContent, /128/); assert.match(summary.textContent, /90/);
-  const explanation = [...section.querySelectorAll('details')].find(d => /does not confirm delivery/.test(d.textContent));
+  const explanation = [...section.querySelectorAll('details')].find(d => /does not yet mean that the message reached the inbox/.test(d.textContent));
   assert.ok(explanation); assert.equal(explanation.open, false);
-  const empty = [...section.querySelectorAll('p')].find(p => /No retained send attempts/.test(p.textContent));
+  const empty = [...section.querySelectorAll('p')].find(p => /No saved send attempts/.test(p.textContent));
   assert.ok(empty); assert.equal(empty.closest('details'), null);
 });
 test('W8 browser snapshots distinguish local retention and keep identity warnings visible', async t => {
   const f = await fixture(t); f.card._browserCountsLegacy = true; f.card.setActiveTab('history');
   const section = f.root.querySelector('.browser-snapshots'), summary = section.querySelector('[data-source-summary]');
   assert.ok(summary); assert.match(summary.textContent, /browser|local/i); assert.match(summary.textContent, /24/);
-  const explanation = [...section.querySelectorAll('details')].find(d => /not SMTP attempts/.test(d.textContent));
+  const explanation = [...section.querySelectorAll('details')].find(d => /not send attempts/.test(d.textContent));
   assert.ok(explanation); assert.equal(explanation.open, false);
-  const warning = [...section.querySelectorAll('p')].find(p => /no confirmed user identity/.test(p.textContent));
+  const warning = [...section.querySelectorAll('p')].find(p => /may come from another user/.test(p.textContent));
   assert.ok(warning); assert.equal(warning.closest('details'), null);
 });
 test('W8 actual mail wrapper condenses metadata without hiding partial or changing server HTML', async t => {
@@ -118,7 +118,7 @@ test('W8 actual mail wrapper condenses metadata without hiding partial or changi
   assert.ok(summary); assert.match(summary.textContent, /retained|log/i);
   const metadata = [...section.querySelectorAll('details')].find(d => d.querySelector('dl'));
   assert.ok(metadata); assert.equal(metadata.open, false);
-  const warning = [...section.querySelectorAll('p')].find(p => /partial data/.test(p.textContent));
+  const warning = [...section.querySelectorAll('p')].find(p => /Data: incomplete/.test(p.textContent));
   assert.ok(warning); assert.equal(warning.closest('details'), null);
   const frame = section.querySelector('iframe'); assert.equal(frame.getAttribute('sandbox'), '');
   assert.match(frame.srcdoc, /SERVER BODY/); assert.match(frame.srcdoc, /default-src 'none'/);
@@ -128,7 +128,7 @@ test('W8 older server preview keeps partial status outside collapsed limitations
   const f = await fixture(t, 'en', '2.2.0'); f.card.setActiveTab('schedule'); await settle();
   f.root.querySelector('[data-schedule-edit]').click(); f.root.getElementById('schedule-preview').click(); await settle();
   const section = f.root.querySelector('.schedule-preview'); assert.ok(section.querySelector('[data-source-summary]'));
-  const explanation = [...section.querySelectorAll('details')].find(d => /not full event history/.test(d.textContent));
+  const explanation = [...section.querySelectorAll('details')].find(d => /not the full history/.test(d.textContent));
   assert.ok(explanation); assert.equal(explanation.open, false);
   const status = section.querySelector('[data-result-state="partial"]'); assert.ok(status); assert.equal(status.closest('details'), null);
   assert.deepEqual(f.writes, []); assert.ok(f.calls.every(x => !/send_now|set_schedule/.test(x)));
@@ -172,7 +172,7 @@ test('W10 unknown counts remain distinct from measured zero in metric tiles', as
   f.choose('source', key);
   assert.match(f.root.querySelector('[data-log-metric="unique"]').textContent, /1 unique problem/);
   assert.match(f.root.querySelector('[data-log-metric="occurrences"]').textContent, /— occurrences/);
-  assert.match(f.root.querySelector('.retained-logs').textContent, /occurrence count unknown/);
+  assert.match(f.root.querySelector('.retained-logs').textContent, /number of occurrences is unknown/);
   assert.equal(f.root.querySelector('[data-log-metric="occurrences"]').textContent.includes('0 occurrences'), false);
 });
 test('W8 disclosure state survives repaint and clears when the user context changes', async t => {
@@ -186,7 +186,7 @@ test('W8 disclosure state survives repaint and clears when the user context chan
 test('Bundle source pins match the updated Smart Calendar and Energy compatibility wrapper', () => {
   const { createHash } = require('node:crypto');
   for (const [file, hash] of [
-    ['ha-smart-reports.js', '5b666f3fcbd9e43712bbaf092264de996ac6b7ffb93be0c4e6e9b05d77943a87'],
+    ['ha-smart-reports.js', '432075caea69e3b6ebd157473757a42c274c846a123fc704475d5410f7683197'],
     ['ha-energy-email.js', 'a5648ee3a5531599757063b07ba334dc71d143a3c6d047c9c0540207e35b4562']
   ]) assert.equal(createHash('sha256').update(readFileSync(join(__dirname, '..', file))).digest('hex'), hash);
 });

@@ -1,0 +1,798 @@
+[
+ [
+  "Nie odczytano harmonogramów.",
+  "Kliknij „Odśwież harmonogramy”, aby je zobaczyć."
+ ],
+ [
+  "Schedules have not been read.",
+  "Select “Refresh schedules” to see them."
+ ],
+ [
+  "Odczytywanie…",
+  "Wczytywanie…"
+ ],
+ [
+  "Reading…",
+  "Loading…"
+ ],
+ [
+  "Dane odczytane z serwera.",
+  "Harmonogramy wczytane."
+ ],
+ [
+  "Data read from the server.",
+  "Schedules loaded."
+ ],
+ [
+  "Zapis potwierdzony osobnym odczytem identycznego rekordu.",
+  "Harmonogram zapisany."
+ ],
+ [
+  "Save confirmed by a separate read of the exact expected row.",
+  "Schedule saved."
+ ],
+ [
+  "Harmonogramy serwerowe niedostępne. Wymagana integracja HA Tools Email 2.2.0+. Odśwież po jej aktualizacji.",
+  "Harmonogramy wymagają integracji HA Tools Email 2.2.0 lub nowszej. Zainstaluj ją lub zaktualizuj, a potem odśwież harmonogramy."
+ ],
+ [
+  "Server schedules unavailable. HA Tools Email 2.2.0+ is required. Refresh after updating.",
+  "Schedules need the HA Tools Email integration 2.2.0 or later. Install or update it, then refresh the schedules."
+ ],
+ [
+  "Odczyt przekroczył limit czasu. Odśwież świadomie.",
+  "Wczytywanie trwało zbyt długo. Spróbuj ponownie."
+ ],
+ [
+  "Read timed out. Refresh explicitly.",
+  "Loading took too long. Try again."
+ ],
+ [
+  "Nie udało się odczytać danych. Odśwież świadomie.",
+  "Nie udało się wczytać danych. Spróbuj ponownie."
+ ],
+ [
+  "Data could not be read. Refresh explicitly.",
+  "The data could not be loaded. Try again."
+ ],
+ [
+  "Odczyt nie potwierdził zapisanego rekordu. Nie zapisuj ponownie; odśwież, aby sprawdzić.",
+  "Nie udało się potwierdzić zapisu. Nie zapisuj ponownie; odśwież harmonogramy i sprawdź, czy zmiana jest widoczna."
+ ],
+ [
+  "Readback did not confirm the expected row. Do not repeat the save; refresh to check.",
+  "The save could not be confirmed. Do not save again; refresh the schedules and check whether the change is there."
+ ],
+ [
+  "Wynik zapisu nieznany. Serwer mógł go wykonać. Nie ponawiaj zapisu; odśwież, aby sprawdzić.",
+  "Nie wiadomo, czy zmiana została zapisana. Nie zapisuj ponownie; najpierw odśwież harmonogramy i sprawdź."
+ ],
+ [
+  "Save outcome unknown. The server may have applied it. Do not repeat the write; refresh to check.",
+  "It is not known whether the change was saved. Do not save again; refresh the schedules and check first."
+ ],
+ [
+  "Serwer odrzucił zapis. Sprawdź pola oraz dostępność integracji.",
+  "Harmonogram nie został zapisany. Sprawdź pola i to, czy integracja HA Tools Email działa."
+ ],
+ [
+  "The server rejected the save. Check the fields and integration availability.",
+  "The schedule was not saved. Check the fields and whether the HA Tools Email integration is running."
+ ],
+ [
+  "Check cadence, time and day.",
+  "Check how often, the time and the day."
+ ],
+ [
+  "Podaj poprawną strefę IANA, np. Europe/Warsaw.",
+  "Podaj poprawną strefę czasową, np. Europe/Warsaw."
+ ],
+ [
+  "Enter a valid IANA timezone, such as Europe/Warsaw.",
+  "Enter a valid time zone, such as Europe/Warsaw."
+ ],
+ [
+  "Zapis scala pola. Istniejącej jawnej strefy nie można usunąć pustym polem; podaj strefę IANA.",
+  "Ten harmonogram ma już własną strefę czasową i nie można jej usunąć. Wpisz strefę, np. Europe/Warsaw."
+ ],
+ [
+  "Save merges fields. An existing explicit timezone cannot be cleared with a blank field; enter an IANA timezone.",
+  "This schedule already has its own time zone and it cannot be removed. Enter a time zone, such as Europe/Warsaw."
+ ],
+ [
+  "Nie można utworzyć bezpiecznego ID w tej przeglądarce.",
+  "Ta przeglądarka nie pozwala utworzyć harmonogramu. Spróbuj w innej."
+ ],
+ [
+  "A safe ID cannot be created in this browser.",
+  "This browser cannot create a schedule. Try another one."
+ ],
+ [
+  "Godzina lokalna (HH:MM)",
+  "Godzina wysyłki"
+ ],
+ [
+  "Local wall time (HH:MM)",
+  "Send time"
+ ],
+ [
+  "Cadence",
+  "How often"
+ ],
+ [
+  "Zapis włączonego harmonogramu uruchamia przyszłe wysyłki serwerowe. Nowy harmonogram jest domyślnie wyłączony.",
+  "Włączony harmonogram sam wysyła raporty. Nowy harmonogram jest na początku wyłączony."
+ ],
+ [
+  "Saving an enabled schedule activates future server deliveries. A new schedule is disabled by default.",
+  "An enabled schedule sends reports by itself. A new schedule starts disabled."
+ ],
+ [
+  "Odbiorcy i inne zapisane ustawienia zostają na serwerze; brak odbiorców używa konfiguracji centralnej.",
+  "Zapis nie zmienia odbiorców. Jeśli harmonogram ich nie ma, raport trafia do odbiorcy z ustawień HA Tools Email."
+ ],
+ [
+  "Recipients and other stored settings remain on the server; no recipients uses the central configuration.",
+  "Saving does not change the recipients. If the schedule has none, the report goes to the recipient from the HA Tools Email settings."
+ ],
+ [
+  "Podgląd okresu z serwera (tylko odczyt)",
+  "Pokaż podgląd raportu"
+ ],
+ [
+  "Preview server period (readonly)",
+  "Show report preview"
+ ],
+ [
+  "Podgląd serwerowy",
+  "Podgląd raportu"
+ ],
+ [
+  "Server preview",
+  "Report preview"
+ ],
+ [
+  "Pokrycie: pełny okres",
+  "Dane: pełny okres"
+ ],
+ [
+  "Coverage: complete period",
+  "Data: whole period"
+ ],
+ [
+  "Pokrycie: częściowe dane",
+  "Dane: niepełne"
+ ],
+ [
+  "Coverage: partial data",
+  "Data: incomplete"
+ ],
+ [
+  "Pokrycie: kompletność nieustalona",
+  "Dane: mogą być niepełne"
+ ],
+ [
+  "Coverage: completeness unknown",
+  "Data: may be incomplete"
+ ],
+ [
+  "Zakres: ",
+  "Okres: "
+ ],
+ [
+  "Range: ",
+  "Period: "
+ ],
+ [
+  "Brak danych dla części liczników zachowanych wpisów; nie oznacza to zera.",
+  "Części liczb brakuje. Brak danych nie oznacza zera."
+ ],
+ [
+  "No data for some retained-entry counts; this does not mean zero.",
+  "Some numbers are missing. Missing data does not mean zero."
+ ],
+ [
+  "Źródło, zakres i ograniczenia",
+  "Skąd są te dane"
+ ],
+ [
+  "Source, range and limitations",
+  "About this data"
+ ],
+ [
+  "Źródło, zakres i znaczniki czasu",
+  "Skąd są te dane"
+ ],
+ [
+  "Source, range and timestamps",
+  "About this data"
+ ],
+ [
+  "Poprzedni zakończony okres kalendarzowy; do nie obejmuje końca przedziału.",
+  "Poprzedni zakończony okres; chwila końcowa nie jest wliczona."
+ ],
+ [
+  "Previous completed calendar period; the end is exclusive.",
+  "Previous completed period; the end itself is not included."
+ ],
+ [
+  "Efektywna strefa",
+  "Strefa czasowa raportu"
+ ],
+ [
+  "Effective timezone",
+  "Report time zone"
+ ],
+ [
+  "Źródło / metoda zliczania",
+  "Źródło"
+ ],
+ [
+  "Source / count semantics",
+  "Source"
+ ],
+ [
+  "Zachowane wpisy / różne problemy / wystąpienia (HA)",
+  "Wpisy / różne problemy / wystąpienia"
+ ],
+ [
+  "Retained entries / unique problems / occurrences (HA)",
+  "Entries / different problems / occurrences"
+ ],
+ [
+  "Liczby dotyczą zapisanych godzinowych agregatów. Pokrycie dotyczy obserwacji okresu; podgląd nie wysyła emaila.",
+  "Liczby pochodzą z danych zapisywanych co godzinę. Podgląd nie wysyła e-maila."
+ ],
+ [
+  "Counts describe stored hourly aggregates. Coverage describes observation of the period; preview does not send email.",
+  "The numbers come from data saved every hour. The preview does not send an email."
+ ],
+ [
+  "Zachowane agregaty ostatniej obserwacji, nie pełna historia zdarzeń. Liczniki mogą obejmować całe życie wpisu; brakujące znaczniki czasu ograniczają kompletność. Nie wysyła emaila i nie zapisuje historii ani digestu.",
+  "Home Assistant przechowuje tylko ostatnie wpisy dziennika, więc to nie jest pełna historia. Licznik wpisu może obejmować też wcześniejsze powtórzenia. Podgląd niczego nie wysyła ani nie zapisuje."
+ ],
+ [
+  "Retained last-observed aggregates, not full event history. Counts may cover the lifetime of an entry; missing timestamps limit completeness. This does not send email or write history or a digest.",
+  "Home Assistant keeps only recent log entries, so this is not the full history. The count of an entry can include earlier repeats. The preview sends and saves nothing."
+ ],
+ [
+  "Skonfigurowana starsza automatyzacja może wysyłać ten sam raport. Możliwe duplikaty po włączeniu obu torów. Sprawdź powyższe ID w HA.",
+  "Ta starsza automatyzacja może wysyłać ten sam raport. Jeśli włączysz też harmonogram, raport może przychodzić dwa razy."
+ ],
+ [
+  "A configured legacy automation may send the same report. Duplicate reports are possible if both paths are enabled. Inspect this ID in HA.",
+  "This older automation may send the same report. With a schedule enabled as well, the report may arrive twice."
+ ],
+ [
+  "Brak encji w odczycie; nie potwierdza to braku automatyzacji.",
+  "Nie widać automatyzacji o tej nazwie."
+ ],
+ [
+  "Entity absent from the read; this does not confirm that no automation exists.",
+  "No automation with this name is visible."
+ ],
+ [
+  "Starsze automatyzacje HA — osobny tor",
+  "Starsze automatyzacje"
+ ],
+ [
+  "Legacy HA automations — separate path",
+  "Older automations"
+ ],
+ [
+  "Otwarcie i zapis harmonogramu nie przełączają, nie usuwają i nie migrują automatyzacji. Ich przyciski działają tylko po świadomym wyborze. Ostrzeżenie nie sprawdza treści innych automatyzacji.",
+  "Dawniej raporty wysyłały te automatyzacje. Harmonogramy powyżej ich nie zmieniają; włączysz je i wyłączysz tylko tutaj lub w Home Assistant. Karta nie sprawdza innych automatyzacji."
+ ],
+ [
+  "Opening or saving a schedule does not toggle, delete or migrate automations. Their buttons act only on explicit selection. This warning does not inspect other automation contents.",
+  "These automations used to send the reports. The schedules above do not change them; turn them on or off only here or in Home Assistant. The card does not check other automations."
+ ],
+ [
+  "Disable legacy automation",
+  "Disable older automation"
+ ],
+ [
+  "Enable legacy automation",
+  "Enable older automation"
+ ],
+ [
+  "Harmonogramy serwerowe dziennika",
+  "Harmonogramy raportu dziennika"
+ ],
+ [
+  "Server log schedules",
+  "Log report schedules"
+ ],
+ [
+  "Harmonogramy serwerowe",
+  "Harmonogramy"
+ ],
+ [
+  "Server schedules",
+  "Schedules"
+ ],
+ [
+  "Dokładny czas z serwera (UTC)",
+  "Dokładny czas (UTC)"
+ ],
+ [
+  "Exact server time (UTC)",
+  "Exact time (UTC)"
+ ],
+ [
+  "Żądanie włączenia.",
+  "Włączanie automatyzacji."
+ ],
+ [
+  "Enable requested.",
+  "Turning the automation on."
+ ],
+ [
+  "Żądanie wyłączenia.",
+  "Wyłączanie automatyzacji."
+ ],
+ [
+  "Disable requested.",
+  "Turning the automation off."
+ ],
+ [
+  "Żądanie trwa. Zmiana stanu niepotwierdzona.",
+  "Trwa zmiana…"
+ ],
+ [
+  "Request in progress. State change unconfirmed.",
+  "Changing…"
+ ],
+ [
+  "Bieżący stan encji HA potwierdza żądany stan.",
+  "Gotowe."
+ ],
+ [
+  "The current HA entity state confirms the requested state.",
+  "Done."
+ ],
+ [
+  "Żądanie zakończone. Bieżący stan encji HA nie potwierdza żądanej zmiany.",
+  "Home Assistant nie potwierdził zmiany. Sprawdź tę automatyzację w Home Assistant."
+ ],
+ [
+  "Request completed. The current HA entity state does not confirm the requested change.",
+  "Home Assistant did not confirm the change. Check this automation in Home Assistant."
+ ],
+ [
+  "Nie udało się potwierdzić wyniku żądania. Zmiana stanu niepotwierdzona. Sprawdź encję w HA przed ponowną próbą.",
+  "Nie wiadomo, czy zmiana się udała. Zanim spróbujesz ponownie, sprawdź tę automatyzację w Home Assistant."
+ ],
+ [
+  "The request outcome could not be confirmed. State change unconfirmed. Check the entity in HA before trying again.",
+  "It is not known whether the change worked. Check this automation in Home Assistant before trying again."
+ ],
+ [
+  "Wymagana integracja HA Tools Email 2.3.0+. Zaktualizuj ją i ponów świadomie.",
+  "Potrzebna jest integracja HA Tools Email 2.3.0 lub nowsza. Zaktualizuj ją i spróbuj ponownie."
+ ],
+ [
+  "HA Tools Email 2.3.0+ is required. Update it and retry explicitly.",
+  "HA Tools Email 2.3.0 or later is needed. Update it and try again."
+ ],
+ [
+  "Serwer pocztowy przyjął raport. Dostarczenie do skrzynki niepotwierdzone.",
+  "Serwer poczty przyjął raport. Dotarcie do skrzynki nie jest potwierdzone."
+ ],
+ [
+  "The mail server accepted the report. Inbox delivery remains unconfirmed.",
+  "The mail server accepted the report. Arrival in the inbox is not confirmed."
+ ],
+ [
+  "Żądanie wysyłki trwa. Dostarczenie niepotwierdzone.",
+  "Wysyłanie…"
+ ],
+ [
+  "Send request in progress. Delivery unconfirmed.",
+  "Sending…"
+ ],
+ [
+  "Żądanie zakończone. Dostarczenie niepotwierdzone.",
+  "Wysyłanie zakończone, ale dotarcie do skrzynki nie jest potwierdzone. Sprawdź skrzynkę."
+ ],
+ [
+  "Request completed. Delivery unconfirmed.",
+  "Sending finished, but arrival in the inbox is not confirmed. Check the inbox."
+ ],
+ [
+  "Nie udało się potwierdzić wyniku żądania. Dostarczenie niepotwierdzone. Sprawdź historię prób przed ponowną wysyłką.",
+  "Nie wiadomo, czy wiadomość została wysłana. Przed ponowną wysyłką sprawdź zakładkę Historia."
+ ],
+ [
+  "The request outcome could not be confirmed. Delivery unconfirmed. Check attempt history before sending again.",
+  "It is not known whether the message was sent. Check the History tab before sending again."
+ ],
+ [
+  "Nie udało się przygotować żądania wysyłki.",
+  "Nie udało się przygotować wiadomości. Nic nie wysłano."
+ ],
+ [
+  "The send request could not be prepared.",
+  "The message could not be prepared. Nothing was sent."
+ ],
+ [
+  "Integracja HA Tools Email lub wymagana usługa jest niedostępna. Sprawdź konfigurację integracji.",
+  "Integracja HA Tools Email jest niedostępna. Sprawdź ją w Ustawieniach → Urządzenia oraz usługi."
+ ],
+ [
+  "The HA Tools Email integration or required service is unavailable. Check the integration configuration.",
+  "The HA Tools Email integration is unavailable. Check it in Settings → Devices & services."
+ ],
+ [
+  "Konfiguracja SMTP",
+  "Ustawienia poczty (SMTP)"
+ ],
+ [
+  "SMTP Service",
+  "Mail settings (SMTP)"
+ ],
+ [
+  "Wyślij powiadomienie przy nowym błędzie w system_log",
+  "Powiadomienie o nowym błędzie w dzienniku"
+ ],
+ [
+  "Send notification on new system_log error",
+  "Notification about a new error in the log"
+ ],
+ [
+  "Live error polling",
+  "Live error checks"
+ ],
+ [
+  "Wybierz okres i odczytaj podgląd.",
+  "Wybierz okres i kliknij „Odśwież dane”."
+ ],
+ [
+  "Select a period and read the preview.",
+  "Choose a period and select “Refresh data”."
+ ],
+ [
+  "Wymagana integracja HA Tools Email 2.3.0+.",
+  "Potrzebna jest integracja HA Tools Email 2.3.0 lub nowsza."
+ ],
+ [
+  "HA Tools Email 2.3.0+ is required.",
+  "HA Tools Email 2.3.0 or later is needed."
+ ],
+ [
+  "Nie udało się odczytać podglądu.",
+  "Nie udało się wczytać podglądu. Spróbuj ponownie."
+ ],
+ [
+  "Preview could not be read.",
+  "The preview could not be loaded. Try again."
+ ],
+ [
+  "Rzeczywista treść maila z serwera. Filtry listy nie zmieniają raportu.",
+  "Tak będzie wyglądał e-mail. Filtry listy nie zmieniają raportu."
+ ],
+ [
+  "Actual email content from the server. List filters do not change the report.",
+  "This is how the email will look. The list filters do not change the report."
+ ],
+ [
+  "Raport przygotowuje serwer. Brakujące dane pozostają oznaczone w mailu.",
+  "Raport przygotowuje Home Assistant. Jeśli brakuje danych, e-mail to zaznacza."
+ ],
+ [
+  "The server prepares the report. Missing data remains labelled in the email.",
+  "Home Assistant prepares the report. If data is missing, the email says so."
+ ],
+ [
+  "Previous completed ISO week",
+  "Previous completed week, from Monday"
+ ],
+ [
+  "Rolling period",
+  "Latest period"
+ ],
+ [
+  "Pełny okres kalendarzowy",
+  "Poprzedni pełny okres"
+ ],
+ [
+  "Completed calendar period",
+  "Previous completed period"
+ ],
+ [
+  "Zachowane wpisy dziennika HA",
+  "Dziennik Home Assistant"
+ ],
+ [
+  "Retained HA log entries",
+  "Home Assistant log"
+ ],
+ [
+  "Statystyki energii Recorder",
+  "Historia energii w Home Assistant"
+ ],
+ [
+  "Recorder energy statistics",
+  "Home Assistant energy history"
+ ],
+ [
+  "Od (włącznie)",
+  "Od"
+ ],
+ [
+  "From (inclusive)",
+  "From"
+ ],
+ [
+  "Do (wyłącznie)",
+  "Do (ta chwila nie jest wliczona)"
+ ],
+ [
+  "To (exclusive)",
+  "To (this moment is not included)"
+ ],
+ [
+  "Wygenerowano",
+  "Przygotowano"
+ ],
+ [
+  "Generated",
+  "Prepared"
+ ],
+ [
+  "Zachowany dziennik",
+  "Dziennik"
+ ],
+ [
+  "Retained log",
+  "Log"
+ ],
+ [
+  "Zachowany okres",
+  "Okres"
+ ],
+ [
+  "Retained period",
+  "Period"
+ ],
+ [
+  "wiersz bieżącego odczytu",
+  "bieżący wpis"
+ ],
+ [
+  "wiersze bieżącego odczytu",
+  "bieżące wpisy"
+ ],
+ [
+  "wierszy bieżącego odczytu",
+  "bieżących wpisów"
+ ],
+ [
+  "current snapshot row",
+  "current entry"
+ ],
+ [
+  "card cap",
+  "card limit"
+ ],
+ [
+  "Brak zachowanych wpisów dla wybranego okresu i filtrów.",
+  "Brak wpisów dla wybranego okresu i filtrów."
+ ],
+ [
+  "No retained entries for the selected period and filters.",
+  "No entries for the selected period and filters."
+ ],
+ [
+  "Brak zachowanych problemów",
+  "Brak problemów"
+ ],
+ [
+  "No retained problems",
+  "No problems"
+ ],
+ [
+  "Pełne zachowane szczegóły",
+  "Cały komunikat"
+ ],
+ [
+  "Full retained details",
+  "Full message"
+ ],
+ [
+  "Surowy czas",
+  "Dokładny czas"
+ ],
+ [
+  "Raw time",
+  "Exact time"
+ ],
+ [
+  "Zaobserwowany zakres",
+  "Wpisy od–do"
+ ],
+ [
+  "Observed retained range",
+  "Entries from–to"
+ ],
+ [
+  "Shown / cap",
+  "Shown / limit"
+ ],
+ [
+  "Liczba wystąpień (HA) nieznana.",
+  "Liczba wystąpień jest nieznana."
+ ],
+ [
+  "HA occurrence count unknown.",
+  "The number of occurrences is unknown."
+ ],
+ [
+  "Wystąpienia (HA)",
+  "Wystąpienia"
+ ],
+ [
+  "Occurrences (HA)",
+  "Occurrences"
+ ],
+ [
+  "Dane dziennika niedostępne lub jeszcze niesprawdzone. Nie pokazujemy wcześniejszych wierszy.",
+  "Dziennik jest niedostępny albo jeszcze niewczytany. Kliknij „Odśwież dane”."
+ ],
+ [
+  "Log data unavailable or not checked yet. Previous rows are not shown.",
+  "The log is unavailable or not loaded yet. Select “Refresh data”."
+ ],
+ [
+  "Częściowe dane — tylko bieżący odczyt sensora. Nie stanowi historii dla wybranego zachowanego okresu.",
+  "To tylko bieżące liczniki, a nie wpisy z całego wybranego okresu."
+ ],
+ [
+  "Partial — current sensor snapshot only. This cannot establish the selected retained period.",
+  "These are current counters only, not entries from the whole selected period."
+ ],
+ [
+  "Nieznany czas · poza liczbami okresu",
+  "Nieznany czas · niewliczone do okresu"
+ ],
+ [
+  "Unknown time · outside period counts",
+  "Unknown time · not counted in the period"
+ ],
+ [
+  "Pierwszy zachowany",
+  "Najstarszy wpis"
+ ],
+ [
+  "First retained",
+  "Oldest entry"
+ ],
+ [
+  "Ostatni zachowany",
+  "Najnowszy wpis"
+ ],
+ [
+  "Last retained",
+  "Newest entry"
+ ],
+ [
+  "Zachowane dane Home Assistant, nie pełna historia. Okres filtruje ostatni znany czas. Licznik HA może obejmować wcześniejsze powtórzenia; nie dowodzi liczby wystąpień wyłącznie w tym okresie.",
+  "Home Assistant przechowuje tylko ostatnie wpisy, więc to nie jest pełna historia. Okres dotyczy ostatniego wystąpienia, a licznik może obejmować też wcześniejsze powtórzenia."
+ ],
+ [
+  "Home Assistant retained data, not a complete history. The period filters the last known time. HA aggregate counts can include older repetitions; they do not establish occurrences exclusively within this period.",
+  "Home Assistant keeps only recent entries, so this is not the full history. The period applies to the last occurrence, and the count can include earlier repeats."
+ ],
+ [
+  "Odczyty dziennika w sesji przeglądarki",
+  "Ostatnio wczytane liczby"
+ ],
+ [
+  "Browser session log snapshots",
+  "Recently loaded counts"
+ ],
+ [
+  "Źródło: lokalna sesja przeglądarki",
+  "Źródło: ta przeglądarka"
+ ],
+ [
+  "Source: local browser session",
+  "Source: this browser"
+ ],
+ [
+  "Zakres: maks. 24 odczyty w sesji",
+  "Zakres: 24 ostatnie odczyty, do zamknięcia strony"
+ ],
+ [
+  "Range: at most 24 snapshots in the session",
+  "Range: the last 24 readings, until you close the page"
+ ],
+ [
+  "Pokrycie: tylko odczyty lokalne, nie pełna historia",
+  "To nie jest pełna historia"
+ ],
+ [
+  "Coverage: local snapshots only, not a complete history",
+  "This is not the full history"
+ ],
+ [
+  "Lokalne liczniki odczytów, nie próby SMTP ani dowód dostarczenia. Maksymalnie 24 odczyty w sesji przeglądarki.",
+  "Liczby błędów i ostrzeżeń z chwil, gdy ta karta wczytywała dziennik. To nie są próby wysyłki."
+ ],
+ [
+  "Local read counts, not SMTP attempts or evidence of delivery. At most 24 snapshots in the browser session.",
+  "Numbers of errors and warnings from the moments when this card loaded the log. These are not send attempts."
+ ],
+ [
+  " Starsze liczniki nie mają potwierdzonej tożsamości użytkownika.",
+  " Starsze liczby mogą pochodzić z konta innego użytkownika."
+ ],
+ [
+  " Legacy counts have no confirmed user identity.",
+  " Older numbers may come from another user’s account."
+ ],
+ [
+  "Lokalne odczyty liczników",
+  "Wczytane liczby"
+ ],
+ [
+  "Local count snapshots",
+  "Loaded counts"
+ ],
+ [
+  "Brak lokalnych odczytów.",
+  "Nie ma jeszcze wczytanych liczb."
+ ],
+ [
+  "No local snapshots.",
+  "No counts loaded yet."
+ ],
+ [
+  "Źródło: serwer Home Assistant",
+  "Źródło: Home Assistant"
+ ],
+ [
+  "Source: Home Assistant server",
+  "Source: Home Assistant"
+ ],
+ [
+  "Zakres: maks. 128 prób / 90 dni",
+  "Zakres: do 128 prób z ostatnich 90 dni"
+ ],
+ [
+  "Range: at most 128 attempts / 90 days",
+  "Range: up to 128 attempts from the last 90 days"
+ ],
+ [
+  "Pokrycie: zachowany zakres, nie pełna historia",
+  "Starsze próby są usuwane"
+ ],
+ [
+  "Coverage: retained range, not a complete history",
+  "Older attempts are removed"
+ ],
+ [
+  "Brak połączenia. Dane odrzucono.",
+  "Brak połączenia z Home Assistant."
+ ],
+ [
+  "Disconnected. Data discarded.",
+  "No connection to Home Assistant."
+ ],
+ [
+  "Odbiorca e-mail (puste = ustawienie centralne)",
+  "Odbiorca e-mail (puste = odbiorca z HA Tools Email)"
+ ],
+ [
+  "Email recipient (empty = central setting)",
+  "Email recipient (empty = the HA Tools Email recipient)"
+ ],
+ [
+  "Nie udało się odczytać harmonogramów.",
+  "Nie udało się wczytać harmonogramów."
+ ],
+ [
+  "Schedules could not be read.",
+  "The schedules could not be loaded."
+ ]
+]

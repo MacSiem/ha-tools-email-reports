@@ -102,7 +102,7 @@ test('unknown write timeout locks writes; late acknowledgement cannot claim Succ
 });
 test('capability unavailable has explicit refresh and no fallback automation creation', async t => {
   const f = await fixture(t, { list: async () => { throw { code: 'unknown_command' }; } }); await f.open();
-  assert.match(f.root.textContent, /Not checked/); assert.match(f.root.textContent, /unavailable/i);
+  assert.match(f.root.textContent, /Not checked/); assert.match(f.root.textContent, /need the HA Tools Email integration 2\.2\.0/);
   assert.ok(f.root.getElementById('schedule-new').disabled); f.click('schedule-refresh'); await settle();
   assert.equal(f.services.length, 0); assert.equal(f.types().filter(x => x.endsWith('/list_schedules')).length, 2);
 });
@@ -152,8 +152,8 @@ test('readonly preview is explicit and displays server period/source/retained li
   f.edit(); f.input('schedule-cadence', 'monthly'); f.input('schedule-timezone', 'America/New_York'); f.click('schedule-preview'); await settle();
   const preview = f.calls.find(x => x.type.endsWith('/preview_log_digest'));
   assert.equal(preview.cadence, 'monthly'); assert.equal(preview.timezone, 'America/New_York');
-  assert.match(f.root.textContent, /Partial/); assert.match(f.root.textContent, /2026-09-01/); assert.match(f.root.textContent, /system_log/);
-  assert.match(f.root.textContent, /retained Home Assistant aggregates/); assert.match(f.root.textContent, /full event history/i);
+  assert.match(f.root.textContent, /Partial/); assert.match(f.root.textContent, /2026-09-01/); assert.match(f.root.querySelector('.schedule-preview').textContent, /Home Assistant log/);
+  assert.match(f.root.textContent, /keeps only recent log entries/); assert.match(f.root.textContent, /not the full history/i);
   assert.equal(f.services.length, 0); assert.equal(f.types().filter(x => /set_schedule|send_now|history/.test(x)).length, 0);
 });
 test('PL/EN exact result names, container layout, focus and existing filters/history remain available', async t => {
@@ -284,10 +284,10 @@ for (const bundle of [false, true]) for (const scenario of ['complete', 'empty',
       coverage: { complete, covered_seconds: complete ? 604800 : 302400, requested_seconds: 604800, resolution: 'minute', aggregation: 'hour' } } };
   const f = await fixture(t, { preview, bundle }); await f.open(); f.edit(); f.click('schedule-preview'); await settle();
   const panel = f.root.querySelector('.schedule-preview'); assert.ok(panel);
-  assert.match(panel.textContent, complete ? /Coverage: complete period/ : /Coverage: partial data/);
+  assert.match(panel.textContent, complete ? /Data: whole period/ : /Data: incomplete/);
   assert.match(panel.textContent, empty ? /0 \/ 0 \/ 0/ : /2 \/ 2 \/ 7/);
   assert.match(panel.textContent, /2026-09-01/); assert.match(panel.textContent, /2026-09-08/);
-  assert.match(panel.textContent, /stored hourly aggregates/); assert.doesNotMatch(panel.textContent, /last-observed aggregates/);
+  assert.match(panel.textContent, /come from data saved every hour/); assert.doesNotMatch(panel.textContent, /last-observed aggregates/);
   assert.equal(f.card._serverSchedules.model().previewStatus.state, complete ? 'success' : 'partial');
   assert.equal(f.services.length, 0);
 });

@@ -1,4 +1,4 @@
-/* HA Tools split — ha-log-email v4.10.3 — single-tool standalone repo */
+/* HA Tools split — ha-log-email v4.10.4 — single-tool standalone repo */
 (function() {
 'use strict';
 
@@ -37,17 +37,6 @@ function _logDigestFullP2(row) {
   const message = text(row.message), exception = text(row.exception);
   return message + (exception && !message.includes(exception) ? '\n' + exception : '');
 }
-
-// Keep the 200 UTF-16-unit limit without emitting half of a valid pair.
-// Raw JSON strings can also contain lone surrogates; replace those for UTF-8 MIME.
-const _logEmailExcerpt = (text) => {
-  let end = Math.min(text.length, 200);
-  const last = text.charCodeAt(end - 1);
-  const next = text.charCodeAt(end);
-  if (end < text.length && last >= 0xD800 && last <= 0xDBFF && next >= 0xDC00 && next <= 0xDFFF) end--;
-  return text.substring(0, end).replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g,
-    pair => pair.length === 2 ? pair : '\uFFFD');
-};
 
 // BEGIN vendored ha-tools-format factory
 // Localized presentation; raw values remain available to callers for details/export.
@@ -239,7 +228,7 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
     key === 'channels' ? JSON.stringify(expected.channels || ['email']) === JSON.stringify(actual.channels || ['email']) : Object.prototype.hasOwnProperty.call(expected, key) ? actual[key] === expected[key] : key !== 'timezone' || actual[key] === undefined) &&
     (pendingRecipients === null || JSON.stringify(pendingRecipients) === JSON.stringify(privateRows.get(expected.id)));
   const cleanRows = result => {
-    if (!result || !Array.isArray(result.schedules) || result.schedules.length > 500) throw { code: 'invalid_response' };
+    if (!result || !Array.isArray(result.schedules) || result.schedules.length > 5000) throw { code: 'invalid_response' };
     const ids = new Set(), nextPrivate = new Map();
     const cleanList = result.schedules.map(raw => {
       if (!raw || typeof raw.id !== 'string' || !/^[\w.:-]{1,255}$/.test(raw.id) || ids.has(raw.id) || typeof raw.kind !== 'string') throw { code: 'invalid_response' };
@@ -275,6 +264,9 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
     return version.every(Number.isSafeInteger) && version.join('.') === manifest.version && (version[0] > 2 || version[0] === 2 && version[1] >= minimumMinor);
   };
   const unavailable = error => ['unknown_command', 'not_found'].includes(error?.code);
+  // HA Tools Email 2.5.1+ answers with this code while it is installed but not running.
+  const notLoaded = error => error?.code === 'not_loaded' ||
+    (error?.translation_domain === 'ha_tools_email' && error?.translation_key === 'not_loaded');
   const read = () => {
     if (!allowed()) return Promise.resolve();
     if (typeof hass.callWS !== 'function') { checked = true; status = { state: 'not_checked', reason: 'unavailable' }; notify(); return Promise.resolve(); }
@@ -287,6 +279,8 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
         if (epoch !== token.epoch || reading !== token || !allowed()) return;
         mailCompatible = supportsCalendar(manifest, 3);
         if (!supportsCalendar(manifest)) throw { code: 'not_found' };
+        // The whole list, without offset and limit: every version answers it the same way (before 2.5.1 the extra
+        // keys are refused as invalid_format), and a page would also count schedules of the other report type.
         const response = await request(source, { type: 'ha_tools_email/list_schedules' }, token);
         if (epoch !== token.epoch || reading !== token || !allowed()) return;
         rows = cleanRows(response); calendarCompatible = true;
@@ -300,7 +294,7 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
         if (epoch !== token.epoch || reading !== token || !allowed()) return;
         rows = []; privateRows.clear();
         status = { state: pendingExpected ? 'unconfirmed' : 'not_checked',
-          reason: unavailable(error) ? 'unavailable' : error?.code === 'request_timeout' ? 'read_timeout' : 'read_failed' };
+          reason: notLoaded(error) ? 'not_loaded' : unavailable(error) ? 'unavailable' : error?.code === 'request_timeout' ? 'read_timeout' : 'read_failed' };
       } finally { if (epoch === token.epoch && reading === token) { reading = null; notify(); } }
     })();
     notify(); return token.promise;
@@ -338,9 +332,9 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
       await read();
     } catch (error) {
       if (requestEpoch !== epoch || !allowed()) return;
-      const rejected = ['invalid_payload', 'unauthorized', 'unknown_command', 'not_found'].includes(error?.code);
+      const rejected = notLoaded(error) || ['invalid_payload', 'unauthorized', 'unknown_command', 'not_found'].includes(error?.code);
       if (rejected) { pendingExpected = null; pendingRecipients = null; }
-      status = { state: rejected ? 'error' : 'unconfirmed', reason: rejected ? 'save_rejected' : 'write_unknown' };
+      status = { state: rejected ? 'error' : 'unconfirmed', reason: notLoaded(error) ? 'not_loaded' : rejected ? 'save_rejected' : 'write_unknown' };
     } finally { if (requestEpoch === epoch) { writing = false; notify(); } }
   };
   const previewRead = (manual = null) => {
@@ -419,7 +413,7 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
         previewStatus = { state: response.source.complete ? (storedCoverage || response.source.retained_entries ? 'success' : 'no_data') : 'partial', reason: 'loaded' };
       } catch (error) {
         if (epoch !== token.epoch || previewing !== token || !allowed()) return;
-        preview = null; previewStatus = { state: 'not_checked', reason: error?.code === 'mail_upgrade_required' ? 'mail_upgrade_required' : unavailable(error) ? 'unavailable' : error?.code === 'request_timeout' ? 'read_timeout' : 'read_failed' };
+        preview = null; previewStatus = { state: 'not_checked', reason: notLoaded(error) ? 'not_loaded' : error?.code === 'mail_upgrade_required' ? 'mail_upgrade_required' : unavailable(error) ? 'unavailable' : error?.code === 'request_timeout' ? 'read_timeout' : 'read_failed' };
       } finally { if (epoch === token.epoch && previewing === token) { previewing = null; notify(); } }
     })();
     notify(); return token.promise;
@@ -503,9 +497,9 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
         if (requestEpoch === epoch && allowed()) await read();
       } catch (error) {
         if (requestEpoch !== epoch || !allowed()) return;
-        const rejected = ['invalid_payload', 'unauthorized', 'unknown_command', 'not_found'].includes(error?.code);
+        const rejected = notLoaded(error) || ['invalid_payload', 'unauthorized', 'unknown_command', 'not_found'].includes(error?.code);
         if (rejected) pendingExpected = null;
-        status = { state: rejected ? 'error' : 'unconfirmed', reason: rejected ? 'save_rejected' : 'write_unknown' };
+        status = { state: rejected ? 'error' : 'unconfirmed', reason: notLoaded(error) ? 'not_loaded' : rejected ? 'save_rejected' : 'write_unknown' };
       } finally { if (requestEpoch === epoch) { writing = false; notify(); } }
     },
     model() { return { rows: rows.map(cloneRow), draft: draft ? cloneRow(draft) : null, status: { ...status },
@@ -598,6 +592,9 @@ function createHaToolsEmailHistory({ escape = value => String(value == null ? ''
   const outcomes = new Set(['accepted_by_smtp', 'preparation_failed', 'authentication_failed',
     'recipients_refused', 'partial_acceptance', 'tls_failed', 'transport_outcome_unknown',
     'send_failed', 'cancelled_outcome_unknown', 'outcome_unknown']);
+  // HA Tools Email 2.5.1+ answers with this code while it is installed but not running.
+  const notLoaded = error => error?.code === 'not_loaded' ||
+    (error?.translation_domain === 'ha_tools_email' && error?.translation_key === 'not_loaded');
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const periodPattern = /^(daily:\d{4}-\d{2}-\d{2}|weekly:\d{4}-W\d{2}|monthly:\d{4}-\d{2})$/;
   let epoch = 0, context = null, pending = null, cancelPending = null;
@@ -658,13 +655,13 @@ function createHaToolsEmailHistory({ escape = value => String(value == null ? ''
     const read = Promise.resolve().then(() => {
       if (token !== epoch) return { stale: true };
       return hass.callWS({ type: 'ha_tools_email/get_attempt_history' });
-    }).then(value => ({ value }), () => ({ failed: true }));
+    }).then(value => ({ value }), error => ({ failed: true, notLoaded: notLoaded(error) }));
     pending = Promise.race([read, deadline, invalidated]).then(result => {
       clearTimer(timer);
       if (token !== epoch) return controller.state;
       pending = null; cancelPending = null;
       if (result.stale) return controller.state;
-      publish(result.timeout ? empty('unconfirmed') : result.failed ? empty('error') : decode(result.value));
+      publish(result.timeout ? empty('unconfirmed') : result.failed ? empty(result.notLoaded ? 'not_loaded' : 'error') : decode(result.value));
       // The request epoch changes after the timeout; late results have no side effects.
       epoch++;
       return controller.state;
@@ -676,16 +673,19 @@ function createHaToolsEmailHistory({ escape = value => String(value == null ? ''
     let timezone = (typeof displayTimezone === 'function' ? displayTimezone() : null) || context?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
     try { new Intl.DateTimeFormat('en', { timeZone: timezone }).format(); }
     catch (_) { timezone = 'UTC'; }
-    const labels = pl ? ['Data', 'Źródło', 'Rodzaj', 'Częstotliwość', 'Okres', 'Odbiorcy (liczba)', 'Wynik'] :
-      ['Date', 'Source', 'Kind', 'Cadence', 'Period', 'Recipient count', 'Outcome'];
+    const labels = pl ? ['Data', 'Źródło', 'Rodzaj', 'Częstotliwość', 'Okres', 'Odbiorcy', 'Wynik'] :
+      ['Date', 'Source', 'Type', 'How often', 'Period', 'Recipients', 'Result'];
     const text = {
-      idle: pl ? 'Nie sprawdzono. Odśwież, aby odczytać historię serwera.' : 'Not checked. Refresh to read server history.',
-      loading: pl ? 'Wczytywanie historii serwera…' : 'Loading server history…',
-      error: pl ? 'Historia niedostępna. Możesz ponownie odczytać dane.' : 'History unavailable. You can read the data again.',
-      unconfirmed: pl ? 'Odczyt niepotwierdzony. Nie pokazujemy wcześniejszych wierszy.' : 'Read unconfirmed. Previous rows are not shown.',
-      partial: pl ? 'Częściowy odczyt: pokazano wyłącznie poprawne metadane.' : 'Partial read: only valid metadata is shown.',
-      ready: state.attempts.length ? (pl ? 'Odczytano zachowaną historię.' : 'Retained history read.') :
-        (pl ? 'Brak zachowanych prób wysyłki.' : 'No retained send attempts.')
+      idle: pl ? 'Kliknij „Odśwież historię”, aby zobaczyć próby wysyłki.' : 'Select “Refresh history” to see the send attempts.',
+      loading: pl ? 'Wczytywanie historii…' : 'Loading history…',
+      error: pl ? 'Nie udało się wczytać historii. Spróbuj ponownie.' : 'The history could not be loaded. Try again.',
+      // The history is read only for an administrator, so this says what to do, not whom to ask.
+      not_loaded: pl ? 'Integracja HA Tools Email jest zainstalowana, ale nie działa. Otwórz Ustawienia → Urządzenia oraz usługi → HA Tools Email i przeładuj ją, włącz lub dodaj ponownie. Potem odśwież historię.' :
+        'The HA Tools Email integration is installed but not running. Open Settings → Devices & services → HA Tools Email and reload it, turn it on or add it again. Then refresh the history.',
+      unconfirmed: pl ? 'Wczytywanie trwało zbyt długo albo odpowiedź była niepełna. Spróbuj ponownie.' : 'Loading took too long or the answer was not complete. Try again.',
+      partial: pl ? 'Części danych nie udało się odczytać. Widać tylko poprawne.' : 'Some of the data could not be read. Only the valid part is shown.',
+      ready: state.attempts.length ? (pl ? 'Historia wczytana.' : 'History loaded.') :
+        (pl ? 'Brak zapisanych prób wysyłki.' : 'No saved send attempts.')
     };
     const date = stamp => {
       if (typeof formatDate === 'function') return formatDate(stamp) || '—';
@@ -694,22 +694,22 @@ function createHaToolsEmailHistory({ escape = value => String(value == null ? ''
     };
     const range = state.attempts.map(row => row.timestamp).sort((a, b) => Date.parse(a) - Date.parse(b));
     const outcomeLabels = pl ? {
-      accepted_by_smtp: 'Przyjęte przez serwer SMTP', preparation_failed: 'Błąd przygotowania',
-      authentication_failed: 'Błąd uwierzytelnienia', recipients_refused: 'Odbiorcy odrzuceni',
-      partial_acceptance: 'Częściowe przyjęcie przez SMTP', tls_failed: 'Błąd TLS',
-      transport_outcome_unknown: 'Nieznany wynik transportu', send_failed: 'Błąd wysyłania',
+      accepted_by_smtp: 'Przyjęte przez serwer poczty', preparation_failed: 'Nie udało się przygotować wiadomości',
+      authentication_failed: 'Serwer poczty odrzucił login lub hasło', recipients_refused: 'Serwer poczty odrzucił odbiorców',
+      partial_acceptance: 'Przyjęte tylko dla części odbiorców', tls_failed: 'Błąd bezpiecznego połączenia z serwerem poczty',
+      transport_outcome_unknown: 'Błąd połączenia; wynik nieznany', send_failed: 'Nie udało się wysłać',
       cancelled_outcome_unknown: 'Przerwano; wynik nieznany', outcome_unknown: 'Wynik nieznany'
     } : {
-      accepted_by_smtp: 'Accepted by SMTP server', preparation_failed: 'Preparation failed',
-      authentication_failed: 'Authentication failed', recipients_refused: 'Recipients refused',
-      partial_acceptance: 'Partial SMTP acceptance', tls_failed: 'TLS failed',
-      transport_outcome_unknown: 'Transport outcome unknown', send_failed: 'Send failed',
-      cancelled_outcome_unknown: 'Cancelled; outcome unknown', outcome_unknown: 'Outcome unknown'
+      accepted_by_smtp: 'Accepted by the mail server', preparation_failed: 'The message could not be prepared',
+      authentication_failed: 'The mail server refused the login or password', recipients_refused: 'The mail server refused the recipients',
+      partial_acceptance: 'Accepted for some recipients only', tls_failed: 'Secure connection to the mail server failed',
+      transport_outcome_unknown: 'Connection error; result unknown', send_failed: 'Could not be sent',
+      cancelled_outcome_unknown: 'Interrupted; result unknown', outcome_unknown: 'Result unknown'
     };
     const sourceLabels = pl ? { manual: 'Ręcznie', schedule: 'Harmonogram', unknown: 'Brak danych' } :
       { manual: 'Manual', schedule: 'Scheduled', unknown: 'No data' };
     const kindLabels = pl ? { manual: 'Wiadomość', test: 'Test', log_digest: 'Raport dziennika', energy_report: 'Raport energii' } :
-      { manual: 'Message', test: 'Test', log_digest: 'Log digest', energy_report: 'Energy report' };
+      { manual: 'Message', test: 'Test', log_digest: 'Log report', energy_report: 'Energy report' };
     const cadenceLabels = pl ? { daily: 'Codziennie', weekly: 'Co tydzień', monthly: 'Co miesiąc' } :
       { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' };
     const periodLabel = value => {
@@ -721,22 +721,22 @@ function createHaToolsEmailHistory({ escape = value => String(value == null ? ''
     };
     const rows = state.attempts.map(row => [date(row.timestamp), sourceLabels[row.source], kindLabels[row.kind] ?? '—', cadenceLabels[row.cadence] ?? '—',
       periodLabel(row.period), row.recipient_count ?? '—', outcomeLabels[row.outcome]]);
-    const explanation = `<p>${pl ? 'Metadane prób z serwera Home Assistant. Przyjęcie przez SMTP nie potwierdza dostarczenia. Wyniki nieznane i częściowe nie uruchamiają ponownej wysyłki.' :
-        'Attempt metadata from your Home Assistant server. SMTP acceptance does not confirm delivery. Unknown and partial outcomes do not trigger another send.'}</p>
-      <p>${pl ? 'Strefa czasu widoku' : 'Display timezone'}: ${escape(timezone)}.</p>
-      <p>${pl ? 'Maksymalnie 128 prób / 90 dni. To zachowany zakres, nie pełna historia.' : 'At most 128 attempts / 90 days. This is the retained range, not a complete history.'}</p>
-      <p>${pl ? 'Odczytano o' : 'Read at'}: ${state.observedAt ? escape(date(state.observedAt)) : '—'}. ${pl ? 'Zakres dotyczy chwili odczytu.' : 'The range describes the time of this read.'}</p>
+    const explanation = `<p>${pl ? 'Próby wysyłki zapisane przez Home Assistant. „Przyjęte przez serwer poczty” nie oznacza jeszcze, że wiadomość dotarła do skrzynki. Gdy wynik jest nieznany lub częściowy, wiadomość nie jest wysyłana ponownie automatycznie.' :
+        'Send attempts saved by Home Assistant. “Accepted by the mail server” does not yet mean that the message reached the inbox. When the result is unknown or partial, the message is not sent again automatically.'}</p>
+      <p>${pl ? 'Strefa czasowa' : 'Time zone'}: ${escape(timezone)}.</p>
+      <p>${pl ? 'Widać najwyżej 128 prób z ostatnich 90 dni. Starsze są usuwane.' : 'At most 128 attempts from the last 90 days are shown. Older ones are removed.'}</p>
+      <p>${pl ? 'Wczytano' : 'Loaded'}: ${state.observedAt ? escape(date(state.observedAt)) : '—'}.</p>
       <p>${pl ? 'Najstarsza' : 'Oldest'}: ${range.length ? escape(date(range[0])) : '—'} · ${pl ? 'Najnowsza' : 'Newest'}: ${range.length ? escape(date(range[range.length - 1])) : '—'}</p>`;
-    return `<section class="attempt-history" aria-label="${pl ? 'Historia prób SMTP' : 'SMTP attempt history'}">
-      <h3>${pl ? 'Serwerowa historia prób wysyłki' : 'Server send attempt history'}${typeof renderExplanation === 'function' && ['ready', 'partial'].includes(state.status) ? ` (${rows.length})` : ''}</h3>
+    return `<section class="attempt-history" aria-label="${pl ? 'Historia wysyłek' : 'Send history'}">
+      <h3>${pl ? 'Historia wysyłek' : 'Send history'}${typeof renderExplanation === 'function' && ['ready', 'partial'].includes(state.status) ? ` (${rows.length})` : ''}</h3>
       ${typeof renderExplanation === 'function' ? renderExplanation(explanation, { language, state }) : explanation}
       <div class="history-actions"><button type="button" id="history-refresh" ${state.status === 'loading' ? 'aria-busy="true"' : ''}>${pl ? 'Odśwież historię' : 'Refresh history'}</button>
-      <button type="button" id="history-discard"${state.status === 'idle' ? ' disabled' : ''}>${pl ? 'Odrzuć odczyt' : 'Discard read'}</button></div>
+      <button type="button" id="history-discard"${state.status === 'idle' ? ' disabled' : ''}>${pl ? 'Ukryj historię' : 'Hide history'}</button></div>
       <p role="status" aria-live="polite">${text[state.status]}</p>
-      ${rows.length ? `<table class="history-records" role="table"><caption>${pl ? 'Zachowane metadane prób' : 'Retained attempt metadata'}</caption><thead role="rowgroup"><tr role="row">${labels.map(label => `<th scope="col" role="columnheader">${label}</th>`).join('')}</tr></thead>
+      ${rows.length ? `<table class="history-records" role="table"><caption>${pl ? 'Zapisane próby wysyłki' : 'Saved send attempts'}</caption><thead role="rowgroup"><tr role="row">${labels.map(label => `<th scope="col" role="columnheader">${label}</th>`).join('')}</tr></thead>
         <tbody role="rowgroup">${rows.map((cells, index) => {
           const row = state.attempts[index];
-          return `<tr role="row" data-attempt-id="${escape(row.id)}" data-source="${escape(row.source)}" data-kind="${escape(row.kind ?? '')}" data-cadence="${escape(row.cadence ?? '')}" data-period="${escape(row.period ?? '')}" data-outcome="${escape(row.outcome)}">${cells.map((cell, i) => `<td role="cell" data-label="${labels[i]}">${escape(cell)}${i === 0 && typeof formatDate === 'function' ? `<details data-log-disclosure-key="attempt-${escape(row.id)}"><summary>${pl ? 'Surowy czas' : 'Raw time'}</summary><p>${escape(row.timestamp)}</p></details>` : ''}</td>`).join('')}</tr>`;
+          return `<tr role="row" data-attempt-id="${escape(row.id)}" data-source="${escape(row.source)}" data-kind="${escape(row.kind ?? '')}" data-cadence="${escape(row.cadence ?? '')}" data-period="${escape(row.period ?? '')}" data-outcome="${escape(row.outcome)}">${cells.map((cell, i) => `<td role="cell" data-label="${labels[i]}">${escape(cell)}${i === 0 && typeof formatDate === 'function' ? `<details data-log-disclosure-key="attempt-${escape(row.id)}"><summary>${pl ? 'Dokładny czas' : 'Exact time'}</summary><p>${escape(row.timestamp)}</p></details>` : ''}</td>`).join('')}</tr>`;
         }).join('')}</tbody></table>` : ''}
     </section>`;
   };
@@ -1613,10 +1613,22 @@ function logEntityValues(hass) {
   const now = Date.now();
   const next = index.nextReports.map(id => logIsoTime(states[id]?.state)).filter(value => value && Date.parse(value) > now).sort((a, b) => Date.parse(a) - Date.parse(b));
   const smtp = index.smtp && ['on', 'off'].includes(states[index.smtp]?.state) ? states[index.smtp].state === 'on' : null;
-  return { counts: !!index.errors && !!states[index.errors], errors: index.errors ? logCount(states[index.errors]) : null,
+  // Home Assistant keeps the entities of an integration that is not running as "unavailable".
+  const own = [index.errors, index.warnings, index.smtp].filter(id => id && states[id]);
+  const stopped = !!index.errors && own.includes(index.errors) && own.every(id => states[id].state === 'unavailable');
+  return { counts: !!index.errors && !!states[index.errors], stopped, errors: index.errors ? logCount(states[index.errors]) : null,
     warnings: index.warnings ? logCount(states[index.warnings]) : null, problem: !!index.problem && states[index.problem]?.state === 'on',
     smtp, lastSent: logIsoTime(states[index.lastSent]?.state), nextReport: next[0] || null };
 }
+
+// HA Tools Email 2.5.1+ answers with this code (a service call: with this translation key) while it is installed but not running.
+const logNotLoaded = error => error?.code === 'not_loaded' || (error?.translation_domain === LOG_DOMAIN && error?.translation_key === 'not_loaded');
+// What to do about it. Household members cannot reload an integration, so they are told whom to ask.
+const logNotLoadedText = (pl, admin) => admin
+  ? (pl ? 'Integracja HA Tools Email jest zainstalowana, ale nie działa. Otwórz Ustawienia → Urządzenia oraz usługi → HA Tools Email i przeładuj ją, włącz lub dodaj ponownie. Potem spróbuj jeszcze raz.'
+    : 'The HA Tools Email integration is installed but not running. Open Settings → Devices & services → HA Tools Email and reload it, turn it on or add it again. Then try again.')
+  : (pl ? 'Liczby błędów i ostrzeżeń są teraz niedostępne. Poproś administratora, aby sprawdził integrację HA Tools Email.'
+    : 'The numbers of errors and warnings are unavailable right now. Ask an administrator to check the HA Tools Email integration.');
 
 const LOG_ERROR_FORMS = { pl: { one: 'błąd', few: 'błędy', many: 'błędów', other: 'błędu' }, en: { one: 'error', other: 'errors' } };
 const LOG_WARNING_FORMS = { pl: { one: 'ostrzeżenie', few: 'ostrzeżenia', many: 'ostrzeżeń', other: 'ostrzeżenia' }, en: { one: 'warning', other: 'warnings' } };
@@ -1650,6 +1662,8 @@ function logSummary(hass, config = {}, snapshot = null) {
   const problem = data.problem === true || entities.problem;
   const errorText = errors === null ? null : format.count(errors, LOG_ERROR_FORMS[lang]);
   const warningText = warnings === null ? null : format.count(warnings, LOG_WARNING_FORMS[lang]);
+  if (entities.stopped && errors === null && warnings === null) return { icon: 'mdi:text-box-remove-outline', name, value: pl ? 'Niedostępne' : 'Unavailable', secondary: '', state: 'idle', actions,
+    spoken: `${name}, ${logNotLoadedText(pl, hass?.user?.is_admin === true)}`, tooltip: logNotLoadedText(pl, hass?.user?.is_admin === true) };
   const value = errorText ?? (pl ? 'Brak danych' : 'No data');
   const when = stamp => {
     const text = format.clock(stamp);
@@ -1705,6 +1719,7 @@ dialog[data-send-confirm]{box-sizing:border-box;inline-size:min(calc(100vw - 32p
 dialog[data-send-confirm]::backdrop{background:var(--ha-dialog-scrim-color,rgba(0,0,0,.32))}
 dialog[data-send-confirm] h3{margin:0 0 8px;font-size:18px;line-height:1.3}
 dialog[data-send-confirm] p{margin:0 0 8px;color:var(--secondary-text-color,#727272);font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+dialog[data-send-confirm] [data-confirm-body]{max-block-size:min(50vh,360px);overflow:auto}
 dialog[data-send-confirm] label{display:flex;align-items:center;gap:8px;min-block-size:44px;font-size:14px}
 dialog[data-send-confirm] .form-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:12px}
 dialog[data-send-confirm] .btn{min-block-size:44px;min-inline-size:44px;padding:10px 16px;border:1px solid var(--divider-color,#e0e0e0);border-radius:12px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#212121);font:inherit;font-weight:700;cursor:pointer}
@@ -1863,7 +1878,7 @@ const LOG_EMAIL_SUPPORT_KEY = 'ha-log-email-support-dismissed';
 const logEmailSupportDismissed = () => { try { return localStorage.getItem(LOG_EMAIL_SUPPORT_KEY) === '1'; } catch (_) { return false; } };
 
 /**
- * HA Log Email Card v4.10.3
+ * HA Log Email Card v4.10.4
  * Send periodic email summaries of HA errors and warnings.
  * Part of HA Tools Panel - Smart Reports
  * Author: Jeff (AI) for MacSiem
@@ -2280,6 +2295,9 @@ details[data-log-disclosure-key] > summary { min-height:44px; box-sizing:border-
 details[data-log-disclosure-key] > summary:focus-visible { outline:2px solid var(--primary-color,#3b82f6); outline-offset:2px; }
 `;
 
+// Schedules are shown this many at a time; the rest appears with "Show more".
+const LOG_SCHEDULE_PAGE = 25;
+
 class HALogEmail extends HTMLElement {
   static getConfigElement() { return document.createElement('ha-log-email-editor'); }
   constructor() {
@@ -2309,13 +2327,14 @@ class HALogEmail extends HTMLElement {
       renderExplanation: (html, { language }) => {
         const pl = language === 'pl';
         return createUiV3({ language }).sourceSummary([
-          pl ? 'Źródło: serwer Home Assistant' : 'Source: Home Assistant server',
-          pl ? 'Zakres: maks. 128 prób / 90 dni' : 'Range: at most 128 attempts / 90 days',
-          pl ? 'Pokrycie: zachowany zakres, nie pełna historia' : 'Coverage: retained range, not a complete history'
-        ], _esc) + `<details data-log-disclosure-key="smtp-source"><summary>${pl ? 'Źródło, zakres i ograniczenia' : 'Source, range and limitations'}</summary>${html}</details>`;
+          pl ? 'Źródło: Home Assistant' : 'Source: Home Assistant',
+          pl ? 'Zakres: do 128 prób z ostatnich 90 dni' : 'Range: up to 128 attempts from the last 90 days',
+          pl ? 'Starsze próby są usuwane' : 'Older attempts are removed'
+        ], _esc) + `<details data-log-disclosure-key="smtp-source"><summary>${pl ? 'Skąd są te dane' : 'About this data'}</summary>${html}</details>`;
       } });
     this._serverSchedules = createHaToolsEmailSchedules({ changed: () => this._render() });
     this._mailPreview = createHaToolsEmailSchedules({ changed: () => this._render() });
+    this._scheduleShown = LOG_SCHEDULE_PAGE; this._schedulePinned = null;
     this._mailCadence = 'daily'; this._mailPeriodMode = 'rolling';
     this._maxHistory = 24;
     this._loading = false;
@@ -2343,10 +2362,6 @@ class HALogEmail extends HTMLElement {
     } catch(e) { console.debug('[ha-log-email] caught:', e); }
   }
 
-  _sanitize(str) {
-    if (!str) return str;
-    try { return decodeURIComponent(escape(str)); } catch(e) { return str; }
-  }
   // Theme luminance reads computed CSS. Only a new HA themes object or selected
   // theme (or a connection, see connectedCallback) can change it; ordinary state
   // pushes reuse the same themes reference and must not force style reads.
@@ -2393,6 +2408,7 @@ class HALogEmail extends HTMLElement {
       if (oldContext && (oldContext.user !== newContext.user || oldContext.admin !== newContext.admin))
         this._logFilters = { ...this._logFilters, search: '' };
       this._scheduleSaveFocus = null;
+      this._scheduleShown = LOG_SCHEDULE_PAGE; this._schedulePinned = null;
       this._selectedLogSourceLabel = null;
       this._invalidateEmailResults();
       this._dataEpoch++;
@@ -2440,7 +2456,7 @@ class HALogEmail extends HTMLElement {
   // from the schedule controller, which requests its own re-render on change.
   _scheduleLiveSignature() {
     const states = this._hass?.states || {};
-    return JSON.stringify([this._hasHaToolsEmail(), this._mailUnset(),
+    return JSON.stringify([this._hasHaToolsEmail(), this._mailUnset(), logEntityValues(this._hass).stopped === true,
       ...['daily', 'weekly'].map(c => { const entity = states['automation.ha_tools_log_email_' + c]; return entity ? String(entity.state) : null; })]);
   }
 
@@ -2467,38 +2483,14 @@ class HALogEmail extends HTMLElement {
         preview: "Podgląd",
         sendNow: "Wyślij teraz",
         history: "Historia",
-        dailyReport: "Raport dzienny",
-        weeklyReport: "Raport tygodniowy",
-        active: "Aktywny",
-        disabled: "Wyłączony",
-        notCreated: "Nie utworzono",
-        enable: "Włącz",
-        disable: "Wyłącz",
-        dailySummary: "Podsumowanie dnia",
-        weeklyDigest: "Podsumowanie tygodnia",
-        sendDaily: "Wyślij raport dzienny",
-        sendWeekly: "Wyślij raport tygodniowy",
         recipient: "Odbiorca",
-        smtpService: "Konfiguracja SMTP",
+        smtpService: "Ustawienia poczty (SMTP)",
         emailPreview: "Podgląd wiadomości",
         refreshData: "Odśwież dane",
-        title: 'Log Email',
         loading: 'Wczytywanie...',
-        noData: 'Brak danych',
-        error: 'B\u0142\u0105d',
-        send: 'Wy\u015Blij',
-        test: 'Test',
         errors: 'B\u0142\u0119dy',
         warnings: 'Ostrze\u017Cenia',
-        info: 'Informacje',
-        lastFetch: 'Ostatnie pobranie',
-        sendEmail: 'Wy\u015Blij email',
-        emailSent: 'Email wys\u0142any',
-        emailFailed: 'B\u0142\u0105d wysy\u0142ki',
-        smtpOk: 'SMTP skonfigurowany',
-        smtpFail: 'B\u0142\u0105d SMTP',
-        newErrorsNotif: (n) => `\u26A0\uFE0F ${n} nowy(ch) b\u0142\u0119d\u00F3w w system_log`,
-        locale: (this._lang === 'pl' ? 'pl-PL' : 'en-US'),
+        newErrorsNotif: (n) => `\u26A0\uFE0F Nowe błędy w dzienniku Home Assistant: ${n}`,
       },
       en: {
         overview: "Overview",
@@ -2506,42 +2498,26 @@ class HALogEmail extends HTMLElement {
         preview: "Preview",
         sendNow: "Send Now",
         history: "History",
-        dailyReport: "Daily Report",
-        weeklyReport: "Weekly Report",
-        active: "Active",
-        disabled: "Disabled",
-        notCreated: "Not created",
-        enable: "Enable",
-        disable: "Disable",
-        dailySummary: "Daily Summary",
-        weeklyDigest: "Weekly Digest",
-        sendDaily: "Send Daily Email",
-        sendWeekly: "Send Weekly Email",
         recipient: "Recipient",
-        smtpService: "SMTP Service",
+        smtpService: "Mail settings (SMTP)",
         emailPreview: "Email Preview",
         refreshData: "Refresh data",
-        title: 'Log Email',
         loading: 'Loading...',
-        noData: 'No data',
-        error: 'Error',
-        send: 'Send',
-        test: 'Test',
         errors: 'Errors',
         warnings: 'Warnings',
-        info: 'Info',
-        lastFetch: 'Last fetch',
-        sendEmail: 'Send email',
-        emailSent: 'Email sent',
-        emailFailed: 'Email failed',
-        smtpOk: 'SMTP configured',
-        smtpFail: 'SMTP error',
-        newErrorsNotif: (n) => `\u26A0\uFE0F ${n} new error(s) in system_log`,
-        locale: 'en-US',
+        newErrorsNotif: (n) => `\u26A0\uFE0F New errors in the Home Assistant log: ${n}`,
       },
     };
     return T[this._lang] || T.en;
   }
+
+  // Installed, but not running: known from its entities, or from the last schedule read when it has none.
+  _emailStopped() {
+    const index = logEntities(this._hass);
+    return index?.errors && this._hass?.states?.[index.errors] ? logEntityValues(this._hass).stopped : this._serverSchedules.model().status.reason === 'not_loaded';
+  }
+
+  _notLoadedText() { return logNotLoadedText(this._lang === 'pl', this._hass?.user?.is_admin === true); }
 
   _countLabel(count, kind) {
     if (this._lang !== 'pl') return `${count} ${kind}${count === 1 ? '' : 's'}`;
@@ -2549,7 +2525,7 @@ class HALogEmail extends HTMLElement {
       error: ['błąd', 'błędy', 'błędów'], warning: ['ostrzeżenie', 'ostrzeżenia', 'ostrzeżeń'],
       'unique problem': ['unikalny problem', 'unikalne problemy', 'unikalnych problemów'],
       occurrence: ['wystąpienie', 'wystąpienia', 'wystąpień'],
-      'current snapshot row': ['wiersz bieżącego odczytu', 'wiersze bieżącego odczytu', 'wierszy bieżącego odczytu']
+      'current entry': ['bieżący wpis', 'bieżące wpisy', 'bieżących wpisów']
     })[kind];
     const few = count % 10 >= 2 && count % 10 <= 4 && !(count % 100 >= 12 && count % 100 <= 14);
     return `${count} ${forms[count === 1 ? 0 : few ? 1 : 2]}`;
@@ -2589,7 +2565,7 @@ class HALogEmail extends HTMLElement {
     const parts = [];
     if (values.errors !== null) parts.push(format.count(values.errors, LOG_ERROR_FORMS[lang]));
     if (values.warnings !== null) parts.push(format.count(values.warnings, LOG_WARNING_FORMS[lang]));
-    const text = parts.length ? `${parts.join(' · ')} ${words.header}` : words.noData;
+    const text = parts.length ? `${parts.join(' · ')} ${words.header}` : values.stopped ? (lang === 'pl' ? 'HA Tools Email nie działa — brak danych z ostatnich 24 h' : 'HA Tools Email is not running — no data for the last 24 h') : words.noData;
     return { key: text, html: _esc(text) };
   }
 
@@ -2734,8 +2710,8 @@ class HALogEmail extends HTMLElement {
     const cadence = { daily: pl ? 'dzienny' : 'daily', weekly: pl ? 'tygodniowy' : 'weekly', monthly: pl ? 'miesięczny' : 'monthly' };
     const label = row => `${pl ? 'Raport dziennika' : 'Log report'} · ${cadence[row.cadence] || row.cadence} · ${row.time}${row.enabled ? '' : pl ? ' (wyłączony)' : ' (disabled)'}`;
     let body;
-    if (model.reading || (model.status.state === 'not_checked' && !rows.length && model.status.reason !== 'read_failed')) body = `<p>${pl ? 'Wczytywanie harmonogramów…' : 'Loading schedules…'}</p>`;
-    else if (!rows.length) body = `<p>${model.status.state === 'success' || model.status.state === 'no_data' ? (pl ? 'Brak harmonogramu raportu dziennika. Utwórz go w pełnej karcie, w zakładce Harmonogram.' : 'No log report schedule. Create one in the full card, on the Schedule tab.') : (pl ? 'Nie udało się odczytać harmonogramów.' : 'Schedules could not be read.')}</p>`;
+    if (model.reading || (model.status.state === 'not_checked' && !rows.length && !['read_failed', 'read_timeout', 'unavailable', 'not_loaded'].includes(model.status.reason))) body = `<p>${pl ? 'Wczytywanie harmonogramów…' : 'Loading schedules…'}</p>`;
+    else if (!rows.length) body = `<p>${model.status.state === 'success' || model.status.state === 'no_data' ? (pl ? 'Brak harmonogramu raportu dziennika. Utwórz go w pełnej karcie, w zakładce Harmonogram.' : 'No log report schedule. Create one in the full card, on the Schedule tab.') : model.status.reason === 'not_loaded' ? _esc(this._notLoadedText()) : (pl ? 'Nie udało się wczytać harmonogramów.' : 'The schedules could not be loaded.')}</p>`;
     else if (rows.length === 1) body = `<p>${_esc(label(rows[0]))}</p><p>${pl ? 'Raport zostanie wysłany teraz do odbiorców tego harmonogramu.' : 'The report is sent now to the recipients of this schedule.'}</p>`;
     else body = `<p>${pl ? 'Wybierz harmonogram. Raport zostanie wysłany teraz do jego odbiorców.' : 'Choose a schedule. The report is sent now to its recipients.'}</p>` + rows.map(row =>
       `<label><input type="radio" name="log-send-schedule" value="${_esc(row.id)}"${row.id === target?.id ? ' checked' : ''}>${_esc(label(row))}</label>`).join('');
@@ -2759,12 +2735,12 @@ class HALogEmail extends HTMLElement {
     this._sendNowBusy = true;
     this._sendConfirm = null;
     this._renderSmall();
-    let ok = false;
-    try { await hass.callService(LOG_DOMAIN, 'send_now', { schedule_id: target.id }); ok = true; } catch (_) { ok = false; }
+    let ok = false, stopped = false;
+    try { await hass.callService(LOG_DOMAIN, 'send_now', { schedule_id: target.id }); ok = true; } catch (error) { stopped = logNotLoaded(error); }
     this._sendNowBusy = false;
     if (!this.isConnected || !this._isSmall()) return;
     this._renderSmall();
-    this._smallToast(ok ? (pl ? 'Raport dziennika wysłany.' : 'Log report sent.') : (pl ? 'Nie udało się wysłać raportu. Szczegóły w zakładce Historia pełnej karty.' : 'The report could not be sent. See the History tab of the full card.'), !ok);
+    this._smallToast(ok ? (pl ? 'Raport dziennika wysłany.' : 'Log report sent.') : stopped ? this._notLoadedText() : (pl ? 'Nie udało się wysłać raportu. Szczegóły w zakładce Historia pełnej karty.' : 'The report could not be sent. See the History tab of the full card.'), !ok);
   }
 
   _smallToast(message, error) {
@@ -3171,7 +3147,7 @@ class HALogEmail extends HTMLElement {
     this._smtpTesting = false;
     if (!current) this._invalidateEmailResults();
     if (current) this[request.kind === 'smtp' ? '_smtpStatus' : '_sendStatus'] = {
-      status: ['prepare_failed', 'mail_upgrade_required'].includes(reason) ? 'error' : reason === 'accepted_by_smtp' ? 'success' : 'unconfirmed', reason, period: request.period
+      status: ['prepare_failed', 'mail_upgrade_required', 'not_loaded'].includes(reason) ? 'error' : reason === 'accepted_by_smtp' ? 'success' : 'unconfirmed', reason, period: request.period
     };
     if (this.isConnected || (!request.attached && current)) this._render();
   }
@@ -3180,26 +3156,18 @@ class HALogEmail extends HTMLElement {
     if (!result) return '';
     const tr = (pl, en) => this._lang === 'pl' ? pl : en;
     const messages = {
-      mail_upgrade_required: tr('Wymagana integracja HA Tools Email 2.3.0+. Zaktualizuj ją i ponów świadomie.', 'HA Tools Email 2.3.0+ is required. Update it and retry explicitly.'),
-      accepted_by_smtp: tr('Serwer pocztowy przyjął raport. Dostarczenie do skrzynki niepotwierdzone.', 'The mail server accepted the report. Inbox delivery remains unconfirmed.'),
-      sending: tr('Żądanie wysyłki trwa. Dostarczenie niepotwierdzone.', 'Send request in progress. Delivery unconfirmed.'),
-      completed: tr('Żądanie zakończone. Dostarczenie niepotwierdzone.', 'Request completed. Delivery unconfirmed.'),
-      transport_unknown: tr('Nie udało się potwierdzić wyniku żądania. Dostarczenie niepotwierdzone. Sprawdź historię prób przed ponowną wysyłką.', 'The request outcome could not be confirmed. Delivery unconfirmed. Check attempt history before sending again.'),
-      prepare_failed: tr('Nie udało się przygotować żądania wysyłki.', 'The send request could not be prepared.'),
-      integration_missing: tr('Integracja HA Tools Email lub wymagana usługa jest niedostępna. Sprawdź konfigurację integracji.', 'The HA Tools Email integration or required service is unavailable. Check the integration configuration.'),
-      no_data: tr('Dane dziennika są niedostępne. Odśwież dziennik systemowy.', 'Log data is unavailable. Refresh the system log.'),
-      no_weekly_data: tr('Dane tygodniowe dziennika są niedostępne. Odśwież dziennik systemowy.', 'Weekly log data is unavailable. Refresh the system log.')
+      mail_upgrade_required: tr('Potrzebna jest integracja HA Tools Email 2.3.0 lub nowsza. Zaktualizuj ją i spróbuj ponownie.', 'HA Tools Email 2.3.0 or later is needed. Update it and try again.'),
+      accepted_by_smtp: tr('Serwer poczty przyjął raport. Dotarcie do skrzynki nie jest potwierdzone.', 'The mail server accepted the report. Arrival in the inbox is not confirmed.'),
+      sending: tr('Wysyłanie…', 'Sending…'),
+      completed: tr('Wysyłanie zakończone, ale dotarcie do skrzynki nie jest potwierdzone. Sprawdź skrzynkę.', 'Sending finished, but arrival in the inbox is not confirmed. Check the inbox.'),
+      transport_unknown: tr('Nie wiadomo, czy wiadomość została wysłana. Przed ponowną wysyłką sprawdź zakładkę Historia.', 'It is not known whether the message was sent. Check the History tab before sending again.'),
+      prepare_failed: tr('Nie udało się przygotować wiadomości. Nic nie wysłano.', 'The message could not be prepared. Nothing was sent.'),
+      integration_missing: tr('Integracja HA Tools Email jest niedostępna. Sprawdź ją w Ustawieniach → Urządzenia oraz usługi.', 'The HA Tools Email integration is unavailable. Check it in Settings → Devices & services.'),
+      not_loaded: this._notLoadedText()
     };
     const ui = createUiV3({ language: this._lang });
     const state = ui.status(result.status).code;
     return `<div class="send-status" data-email-result="${state}" role="status" aria-live="polite">${ui.statusHtml(state)} <span>${_esc(messages[result.reason] || '')}</span></div>`;
-  }
-
-  async _sendViaHaToolsEmail(to, subject, body, html) {
-    const data = { subject, body };
-    if (html) data.html = html;
-    if (to) data.to = to;
-    await this._hass.callService('ha_tools_email', 'send', data, undefined, false);
   }
 
   async _testSmtp() {
@@ -3213,22 +3181,22 @@ class HALogEmail extends HTMLElement {
     let reason = 'completed';
     try {
       await this._hass.callService('ha_tools_email', 'test', {}, undefined, false);
-    } catch (_) {
-      reason = 'transport_unknown';
+    } catch (error) {
+      reason = logNotLoaded(error) ? 'not_loaded' : 'transport_unknown';
     }
     this._finishEmailRequest(request, reason);
   }
 
   _renderSmtpSection() {
     if (this._hasHaToolsEmail()) {
-      const statusBadge = this._renderEmailResult(this._smtpStatus), unset = this._mailUnset(), pl = this._lang === 'pl';
+      const statusBadge = this._renderEmailResult(this._smtpStatus), unset = this._mailUnset(), stopped = this._emailStopped(), pl = this._lang === 'pl';
       const link = pl ? '<b><a href="/config/integrations/integration/ha_tools_email">Ustawieniach \u2192 Urz\u0105dzenia oraz us\u0142ugi \u2192 HA Tools Email \u2192 Konfiguruj</a></b>' : '<b><a href="/config/integrations/integration/ha_tools_email">Settings \u2192 Devices &amp; services \u2192 HA Tools Email \u2192 Configure</a></b>';
-      return '<div class="smtp-section' + (unset ? ' smtp-missing' : '') + '">' +
+      return '<div class="smtp-section' + (unset || stopped ? ' smtp-missing' : '') + '">' +
         '<div class="smtp-header">' +
           '<span class="smtp-icon">\u2709\uFE0F</span>' +
           '<div>' +
-            '<div class="smtp-title">' + (unset ? (pl ? 'Poczta nie jest skonfigurowana' : 'Mail is not set up') : (pl ? 'HA Tools Email dostępne' : 'HA Tools Email available')) + '</div>' +
-            '<div class="smtp-sub">' + (unset ? (pl ? 'Ustaw serwer poczty w ' : 'Set up the mail server in ') : (pl ? 'Ustawienia poczty zmienisz w ' : 'Change the mail settings in ')) + link + (unset ? (pl ? ', zanim wyślesz raport.' : ' before you send a report.') : '') + '</div>' +
+            '<div class="smtp-title">' + (stopped ? (pl ? 'HA Tools Email nie działa' : 'HA Tools Email is not running') : unset ? (pl ? 'Poczta nie jest skonfigurowana' : 'Mail is not set up') : (pl ? 'HA Tools Email dostępne' : 'HA Tools Email available')) + '</div>' +
+            '<div class="smtp-sub">' + (stopped ? (pl ? 'Przeładuj ją, włącz lub dodaj ponownie: <b><a href="/config/integrations/integration/ha_tools_email">Ustawienia → Urządzenia oraz usługi → HA Tools Email</a></b>' : 'Reload it, turn it on or add it again: <b><a href="/config/integrations/integration/ha_tools_email">Settings → Devices &amp; services → HA Tools Email</a></b>') : (unset ? (pl ? 'Ustaw serwer poczty w ' : 'Set up the mail server in ') : (pl ? 'Ustawienia poczty zmienisz w ' : 'Change the mail settings in ')) + link + (unset ? (pl ? ', zanim wyślesz raport.' : ' before you send a report.') : '')) + '</div>' +
           '</div>' +
         '</div>' +
         '<div class="smtp-actions">' +
@@ -3284,11 +3252,20 @@ class HALogEmail extends HTMLElement {
         if (result?.ok === true && result.status === 'accepted_by_smtp' && typeof result.attempt_id === 'string' && result.attempt_id)
           reason = 'accepted_by_smtp';
       }
-    } catch (_) { reason = dispatched ? 'transport_unknown' : 'prepare_failed'; }
+    } catch (error) { reason = logNotLoaded(error) ? 'not_loaded' : dispatched ? 'transport_unknown' : 'prepare_failed'; }
     this._finishEmailRequest(request, reason);
   }
 
   _formatUi() { return createFormatUi.forHass(this._hass); }
+
+  // A report's period is a set of calendar days in the report's own time zone. Shown in the browser's zone,
+  // "yesterday" of a server elsewhere would start at a wrong hour or on a wrong day.
+  _reportFormat(zone) {
+    const hass = this._hass, view = this._formatUi();
+    if (!zone || zone === view.timeZone) return view;
+    const report = createFormatUi.forHass({ ...hass, config: { ...hass?.config, time_zone: zone }, locale: { ...hass?.locale, language: hass?.locale?.language || hass?.language, time_zone: 'server' } });
+    return report.timeZone === zone ? report : view;
+  }
 
   // 4.10.3: the default title follows the view's language ("Podsumowanie logów" in Polish); a title set in the card stays as written.
   _fullTitle() {
@@ -3310,21 +3287,21 @@ class HALogEmail extends HTMLElement {
 
   _renderMailFrame(preview, id) {
     if (!preview || typeof preview.html !== 'string') return '';
-    const pl = this._lang === 'pl', format = this._formatUi();
+    const pl = this._lang === 'pl', format = this._reportFormat(preview.effective_timezone);
     const date = value => format.pointLabel(value) || (pl ? 'Czas niedostępny' : 'Time unavailable');
-    const source = preview.source?.name === 'system_log' ? (pl ? 'Zachowane wpisy dziennika HA' : 'Retained HA log entries') : (pl ? 'Statystyki energii Recorder' : 'Recorder energy statistics');
+    const source = preview.source?.name === 'system_log' ? (pl ? 'Dziennik Home Assistant' : 'Home Assistant log') : (pl ? 'Historia energii w Home Assistant' : 'Home Assistant energy history');
     return `<section class="schedule-preview"><h4>${_esc(preview.subject)}</h4>
       ${createUiV3({ language: this._lang }).sourceSummary([
-        source, (pl ? 'Zakres: ' : 'Range: ') + date(preview.period.from) + ' — ' + date(preview.period.to),
-        preview.source?.complete === false ? (pl ? 'Pokrycie: częściowe dane' : 'Coverage: partial data') : (pl ? 'Pokrycie: kompletność nieustalona' : 'Coverage: completeness unknown')
+        source, (pl ? 'Okres: ' : 'Period: ') + date(preview.period.from) + ' — ' + date(preview.period.to),
+        preview.source?.complete === false ? (pl ? 'Dane: niepełne' : 'Data: incomplete') : (pl ? 'Dane: mogą być niepełne' : 'Data: may be incomplete')
       ], _esc)}
-      <details data-log-disclosure-key="mail-${_esc(id)}"><summary>${pl ? 'Źródło, zakres i znaczniki czasu' : 'Source, range and timestamps'}</summary>
-      <dl><dt>${pl ? 'Od (włącznie)' : 'From (inclusive)'}</dt><dd>${_esc(date(preview.period.from))}</dd>
-      <dt>${pl ? 'Do (wyłącznie)' : 'To (exclusive)'}</dt><dd>${_esc(date(preview.period.to))}</dd>
-      <dt>${pl ? 'Wygenerowano' : 'Generated'}</dt><dd>${_esc(date(preview.generated_at))}</dd>
+      <details data-log-disclosure-key="mail-${_esc(id)}"><summary>${pl ? 'Skąd są te dane' : 'About this data'}</summary>
+      <dl><dt>${pl ? 'Od' : 'From'}</dt><dd>${_esc(date(preview.period.from))}</dd>
+      <dt>${pl ? 'Do (ta chwila nie jest wliczona)' : 'To (this moment is not included)'}</dt><dd>${_esc(date(preview.period.to))}</dd>
+      <dt>${pl ? 'Przygotowano' : 'Prepared'}</dt><dd>${_esc(date(preview.generated_at))}</dd>
       <dt>${pl ? 'Źródło' : 'Source'}</dt><dd>${_esc(source)}</dd></dl>
-      <p>${pl ? 'Strefa czasu widoku' : 'Display timezone'}: ${_esc(format.timeZone)} · ${pl ? 'Strefa kalendarza serwera' : 'Server calendar timezone'}: ${_esc(preview.effective_timezone || '—')}</p>
-      <p>${_esc(preview.period.from)} / ${_esc(preview.period.to)} · ${_esc(preview.generated_at)}</p></details>
+      <p>${pl ? 'Strefa czasowa' : 'Time zone'}: ${_esc(format.timeZone)}</p>
+      <p>${pl ? 'Dokładny czas' : 'Exact time'}: ${_esc(preview.period.from)} / ${_esc(preview.period.to)} · ${_esc(preview.generated_at)}</p></details>
       <iframe id="${id}" title="${_esc(this._t.emailPreview)}" sandbox="" referrerpolicy="no-referrer" style="width:100%;height:600px;border:1px solid var(--divider-color,#ddd);background:white"></iframe></section>`;
   }
 
@@ -3338,10 +3315,10 @@ class HALogEmail extends HTMLElement {
   _renderMailControls(showCadence = true) {
     const pl = this._lang === 'pl';
     const i = Math.max(0, ['daily', 'weekly', 'monthly'].indexOf(this._mailCadence));
-    const rolling = showCadence ? (pl ? ['Ostatnie 24 godziny', 'Ostatnie 7 dni', 'Ostatnie 30 dni'] : ['Last 24 hours', 'Last 7 days', 'Last 30 days'])[i] : (pl ? 'Ostatni okres' : 'Rolling period');
-    const calendar = showCadence ? (pl ? ['Poprzedni pełny dzień', 'Poprzedni pełny tydzień', 'Poprzedni pełny miesiąc'] : ['Previous completed day', 'Previous completed ISO week', 'Previous completed month'])[i] : (pl ? 'Pełny okres kalendarzowy' : 'Completed calendar period');
+    const rolling = showCadence ? (pl ? ['Ostatnie 24 godziny', 'Ostatnie 7 dni', 'Ostatnie 30 dni'] : ['Last 24 hours', 'Last 7 days', 'Last 30 days'])[i] : (pl ? 'Ostatni okres' : 'Latest period');
+    const calendar = showCadence ? (pl ? ['Poprzedni pełny dzień', 'Poprzedni pełny tydzień', 'Poprzedni pełny miesiąc'] : ['Previous completed day', 'Previous completed week, from Monday', 'Previous completed month'])[i] : (pl ? 'Poprzedni pełny okres' : 'Previous completed period');
     const field = 'display:grid;gap:4px;min-width:0', select = 'width:100%;min-width:0;min-height:44px';
-    return `<div class="mail-controls" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:12px">${showCadence ? `<label style="${field}">${pl ? 'Częstotliwość' : 'Cadence'} <select style="${select}" id="mail-cadence">${['daily', 'weekly', 'monthly'].map((value, i) => `<option value="${value}" ${this._mailCadence === value ? 'selected' : ''}>${(pl ? ['Dzienny', 'Tygodniowy', 'Miesięczny'] : ['Daily', 'Weekly', 'Monthly'])[i]}</option>`).join('')}</select></label>` : ''}
+    return `<div class="mail-controls" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:12px">${showCadence ? `<label style="${field}">${pl ? 'Częstotliwość' : 'How often'} <select style="${select}" id="mail-cadence">${['daily', 'weekly', 'monthly'].map((value, i) => `<option value="${value}" ${this._mailCadence === value ? 'selected' : ''}>${(pl ? ['Dzienny', 'Tygodniowy', 'Miesięczny'] : ['Daily', 'Weekly', 'Monthly'])[i]}</option>`).join('')}</select></label>` : ''}
       <label style="${field}">${pl ? 'Okres' : 'Period'} <select style="${select}" id="mail-period-mode"><option value="rolling" ${this._mailPeriodMode === 'rolling' ? 'selected' : ''}>${rolling}</option><option value="calendar" ${this._mailPeriodMode === 'calendar' ? 'selected' : ''}>${calendar}</option></select></label></div>`;
   }
 
@@ -3385,88 +3362,113 @@ class HALogEmail extends HTMLElement {
     const result = this._legacyStatus;
     if (!result || result.entityId !== entityId) return '';
     const tr = (pl, en) => this._lang === 'pl' ? pl : en;
-    const action = result.desired === 'on' ? tr('Żądanie włączenia.', 'Enable requested.') : tr('Żądanie wyłączenia.', 'Disable requested.');
+    const action = result.desired === 'on' ? tr('Włączanie automatyzacji.', 'Turning the automation on.') : tr('Wyłączanie automatyzacji.', 'Turning the automation off.');
     const messages = {
-      pending: tr('Żądanie trwa. Zmiana stanu niepotwierdzona.', 'Request in progress. State change unconfirmed.'),
-      state_confirmed: tr('Bieżący stan encji HA potwierdza żądany stan.', 'The current HA entity state confirms the requested state.'),
-      state_unconfirmed: tr('Żądanie zakończone. Bieżący stan encji HA nie potwierdza żądanej zmiany.', 'Request completed. The current HA entity state does not confirm the requested change.'),
-      transport_unknown: tr('Nie udało się potwierdzić wyniku żądania. Zmiana stanu niepotwierdzona. Sprawdź encję w HA przed ponowną próbą.', 'The request outcome could not be confirmed. State change unconfirmed. Check the entity in HA before trying again.')
+      pending: tr('Trwa zmiana…', 'Changing…'),
+      state_confirmed: tr('Gotowe.', 'Done.'),
+      state_unconfirmed: tr('Home Assistant nie potwierdził zmiany. Sprawdź tę automatyzację w Home Assistant.', 'Home Assistant did not confirm the change. Check this automation in Home Assistant.'),
+      transport_unknown: tr('Nie wiadomo, czy zmiana się udała. Zanim spróbujesz ponownie, sprawdź tę automatyzację w Home Assistant.', 'It is not known whether the change worked. Check this automation in Home Assistant before trying again.')
     };
     const ui = createUiV3({ language: this._lang });
     const state = ui.status(result.status).code;
     return `<p class="legacy-result" data-legacy-result="${state}" role="status" aria-live="polite">${ui.statusHtml(state)} <span>${_esc(action)} ${_esc(messages[result.reason] || '')}</span></p>`;
   }
 
+  // [row, index] pairs on screen: the first pages, plus a schedule just saved or edited further down the list.
+  _visibleSchedules(rows) {
+    return rows.map((row, i) => [row, i]).filter(([row, i]) => i < this._scheduleShown || row.id === this._schedulePinned);
+  }
+
+  _showMoreSchedules() {
+    const first = this._scheduleShown;
+    this._scheduleShown += LOG_SCHEDULE_PAGE;
+    this._render();
+    // The page stays where it is; focus goes to the first new schedule, right below the ones already seen.
+    const edit = this.shadowRoot.getElementById('schedule-edit-' + first);
+    (edit && !edit.disabled ? edit : this.shadowRoot.getElementById('schedule-more') || this.shadowRoot.getElementById('schedule-refresh'))?.focus({ preventScroll: true });
+  }
+
+  // The editor sits below the list, so opening it brings it into view.
+  _showScheduleEditor() {
+    const field = this.shadowRoot.getElementById('schedule-cadence');
+    if (!field) return;
+    field.focus({ preventScroll: true });
+    field.closest('fieldset')?.scrollIntoView?.({ block: 'nearest' });
+  }
+
   _renderServerSchedules() {
     const m = this._serverSchedules.model(), pl = this._lang === 'pl';
     const tr = (polish, english) => pl ? polish : english;
     const statusUi = createUiV3({ language: this._lang });
-    const state = status => `<p class="schedule-result" data-state="${status.state}" role="status" aria-live="polite">${statusUi.statusHtml(status.state)}</p>`;
-    const reason = { initial: tr('Nie odczytano harmonogramów.', 'Schedules have not been read.'),
-      loading: tr('Odczytywanie…', 'Reading…'), loaded: tr('Dane odczytane z serwera.', 'Data read from the server.'),
-      saved: tr('Zapis potwierdzony osobnym odczytem identycznego rekordu.', 'Save confirmed by a separate read of the exact expected row.'),
-      saving: tr('Zapisywanie…', 'Saving…'), unavailable: tr('Harmonogramy serwerowe niedostępne. Wymagana integracja HA Tools Email 2.2.0+. Odśwież po jej aktualizacji.', 'Server schedules unavailable. HA Tools Email 2.2.0+ is required. Refresh after updating.'),
-      read_timeout: tr('Odczyt przekroczył limit czasu. Odśwież świadomie.', 'Read timed out. Refresh explicitly.'),
-      read_failed: tr('Nie udało się odczytać danych. Odśwież świadomie.', 'Data could not be read. Refresh explicitly.'),
-      readback_mismatch: tr('Odczyt nie potwierdził zapisanego rekordu. Nie zapisuj ponownie; odśwież, aby sprawdzić.', 'Readback did not confirm the expected row. Do not repeat the save; refresh to check.'),
-      write_unknown: tr('Wynik zapisu nieznany. Serwer mógł go wykonać. Nie ponawiaj zapisu; odśwież, aby sprawdzić.', 'Save outcome unknown. The server may have applied it. Do not repeat the write; refresh to check.'),
-      save_rejected: tr('Serwer odrzucił zapis. Sprawdź pola oraz dostępność integracji.', 'The server rejected the save. Check the fields and integration availability.'),
-      invalid_fields: tr('Sprawdź częstotliwość, godzinę i dzień.', 'Check cadence, time and day.'),
-      invalid_timezone: tr('Podaj poprawną strefę IANA, np. Europe/Warsaw.', 'Enter a valid IANA timezone, such as Europe/Warsaw.'),
-      cannot_clear_timezone: tr('Zapis scala pola. Istniejącej jawnej strefy nie można usunąć pustym polem; podaj strefę IANA.', 'Save merges fields. An existing explicit timezone cannot be cleared with a blank field; enter an IANA timezone.'),
-      id_unavailable: tr('Nie można utworzyć bezpiecznego ID w tej przeglądarce.', 'A safe ID cannot be created in this browser.') };
+    const state = status => { const code = status.reason === 'not_loaded' ? 'error' : status.state;
+      return `<p class="schedule-result" data-state="${code}" role="status" aria-live="polite">${statusUi.statusHtml(code)}</p>`; };
+    const reason = { initial: tr('Kliknij „Odśwież harmonogramy”, aby je zobaczyć.', 'Select “Refresh schedules” to see them.'),
+      loading: tr('Wczytywanie…', 'Loading…'), loaded: tr('Harmonogramy wczytane.', 'Schedules loaded.'),
+      saved: tr('Harmonogram zapisany.', 'Schedule saved.'),
+      saving: tr('Zapisywanie…', 'Saving…'), unavailable: tr('Harmonogramy wymagają integracji HA Tools Email 2.2.0 lub nowszej. Zainstaluj ją lub zaktualizuj, a potem odśwież harmonogramy.', 'Schedules need the HA Tools Email integration 2.2.0 or later. Install or update it, then refresh the schedules.'),
+      not_loaded: this._notLoadedText(),
+      read_timeout: tr('Wczytywanie trwało zbyt długo. Spróbuj ponownie.', 'Loading took too long. Try again.'),
+      read_failed: tr('Nie udało się wczytać danych. Spróbuj ponownie.', 'The data could not be loaded. Try again.'),
+      readback_mismatch: tr('Nie udało się potwierdzić zapisu. Nie zapisuj ponownie; odśwież harmonogramy i sprawdź, czy zmiana jest widoczna.', 'The save could not be confirmed. Do not save again; refresh the schedules and check whether the change is there.'),
+      write_unknown: tr('Nie wiadomo, czy zmiana została zapisana. Nie zapisuj ponownie; najpierw odśwież harmonogramy i sprawdź.', 'It is not known whether the change was saved. Do not save again; refresh the schedules and check first.'),
+      save_rejected: tr('Harmonogram nie został zapisany. Sprawdź pola i to, czy integracja HA Tools Email działa.', 'The schedule was not saved. Check the fields and whether the HA Tools Email integration is running.'),
+      invalid_fields: tr('Sprawdź częstotliwość, godzinę i dzień.', 'Check how often, the time and the day.'),
+      invalid_timezone: tr('Podaj poprawną strefę czasową, np. Europe/Warsaw.', 'Enter a valid time zone, such as Europe/Warsaw.'),
+      cannot_clear_timezone: tr('Ten harmonogram ma już własną strefę czasową i nie można jej usunąć. Wpisz strefę, np. Europe/Warsaw.', 'This schedule already has its own time zone and it cannot be removed. Enter a time zone, such as Europe/Warsaw.'),
+      id_unavailable: tr('Ta przeglądarka nie pozwala utworzyć harmonogramu. Spróbuj w innej.', 'This browser cannot create a schedule. Try another one.') };
     const cadence = value => ({ daily: tr('Codziennie', 'Daily'), weekly: tr('Co tydzień', 'Weekly'), monthly: tr('Co miesiąc', 'Monthly') })[value] || value;
     const days = pl ? ['Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'Sobota', 'Niedziela'] :
       ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
     const busy = m.reading || m.writing || m.locked;
     const editable = !busy && ['success', 'no_data', 'error'].includes(m.status.state);
     const logRows = m.rows.filter(row => row.kind === 'log_digest');
-    const d = m.draft;
+    const d = m.draft, shown = this._visibleSchedules(logRows);
     const select = (id, label, options, selected) => `<label for="${id}">${label}<select id="${id}" ${busy ? 'disabled' : ''}>${options.map(([value, label]) => `<option value="${_esc(value)}" ${String(value) === String(selected) ? 'selected' : ''}>${_esc(label)}</option>`).join('')}</select></label>`;
     const editor = d ? `<fieldset class="schedule-editor"><legend>${tr('Edycja harmonogramu', 'Edit schedule')}</legend>
       <p>ID: <code>${_esc(d.id)}</code></p><div class="server-schedule-fields">
-      ${select('schedule-cadence', tr('Częstotliwość', 'Cadence'), ['daily', 'weekly', 'monthly'].map(v => [v, cadence(v)]), d.cadence)}
-      <label for="schedule-time">${tr('Godzina lokalna (HH:MM)', 'Local wall time (HH:MM)')}<input id="schedule-time" type="time" value="${_esc(d.time)}" required ${busy ? 'disabled' : ''}></label>
+      ${select('schedule-cadence', tr('Częstotliwość', 'How often'), ['daily', 'weekly', 'monthly'].map(v => [v, cadence(v)]), d.cadence)}
+      <label for="schedule-time">${tr('Godzina wysyłki', 'Send time')}<input id="schedule-time" type="time" value="${_esc(d.time)}" required ${busy ? 'disabled' : ''}></label>
       <label for="schedule-timezone">${tr('Strefa czasowa (puste: jak w Home Assistant)', 'Time zone (blank: as in Home Assistant)')}<input id="schedule-timezone" type="text" maxlength="128" value="${_esc(d.timezone)}" placeholder="Europe/Warsaw" ${busy ? 'disabled' : ''}></label>
       ${d.cadence === 'weekly' ? select('schedule-weekday', tr('Dzień tygodnia', 'Weekday'), days.map((v, i) => [i, v]), d.weekday) : ''}
       ${d.cadence === 'monthly' ? `<label for="schedule-month-day">${tr('Dzień miesiąca (1–31)', 'Day of month (1–31)')}<input id="schedule-month-day" type="number" min="1" max="31" step="1" value="${_esc(d.month_day)}" ${busy ? 'disabled' : ''}></label>` : ''}
       <label class="schedule-checkbox" for="schedule-enabled"><input id="schedule-enabled" type="checkbox" ${d.enabled ? 'checked' : ''} ${busy ? 'disabled' : ''}>${tr('Włączony', 'Enabled')}</label>
-      </div><p>${tr('Zapis włączonego harmonogramu uruchamia przyszłe wysyłki serwerowe. Nowy harmonogram jest domyślnie wyłączony.', 'Saving an enabled schedule activates future server deliveries. A new schedule is disabled by default.')}</p>
-      <p>${tr('Odbiorcy i inne zapisane ustawienia zostają na serwerze; brak odbiorców używa konfiguracji centralnej.', 'Recipients and other stored settings remain on the server; no recipients uses the central configuration.')}</p>
+      </div><p>${tr('Włączony harmonogram sam wysyła raporty. Nowy harmonogram jest na początku wyłączony.', 'An enabled schedule sends reports by itself. A new schedule starts disabled.')}</p>
+      <p>${tr('Zapis nie zmienia odbiorców. Jeśli harmonogram ich nie ma, raport trafia do odbiorcy z ustawień HA Tools Email.', 'Saving does not change the recipients. If the schedule has none, the report goes to the recipient from the HA Tools Email settings.')}</p>
       <div class="server-schedule-actions"><button type="button" id="schedule-save" ${editable ? '' : 'disabled'}>${tr('Zapisz', 'Save')}</button>
       <button type="button" id="schedule-cancel">${tr('Anuluj edycję', 'Cancel edits')}</button>
-      <button type="button" id="schedule-preview" ${m.previewing || m.writing ? 'disabled' : ''}>${tr('Podgląd okresu z serwera (tylko odczyt)', 'Preview server period (readonly)')}</button></div></fieldset>` : '';
-    const p = m.preview;
-    const preview = p?.html !== undefined ? this._renderMailFrame(p, 'schedule-mail-frame') : p ? `<section class="schedule-preview"><h4>${tr('Podgląd serwerowy', 'Server preview')} — ${_esc(cadence(p.cadence))}</h4>${state(m.previewStatus)}
+      <button type="button" id="schedule-preview" ${m.previewing || m.writing ? 'disabled' : ''}>${tr('Pokaż podgląd raportu', 'Show report preview')}</button></div></fieldset>` : '';
+    const p = m.preview, reportDate = value => this._reportFormat(p?.effective_timezone).pointLabel(value) || value;
+    const reportSource = p?.source?.name === 'system_log' ? tr('Dziennik Home Assistant', 'Home Assistant log') : p?.source?.name;
+    const preview = p?.html !== undefined ? this._renderMailFrame(p, 'schedule-mail-frame') : p ? `<section class="schedule-preview"><h4>${tr('Podgląd raportu', 'Report preview')} — ${_esc(cadence(p.cadence))}</h4>${state(m.previewStatus)}
       ${createUiV3({ language: this._lang }).sourceSummary([
-        p.source.name, (pl ? 'Zakres: ' : 'Range: ') + (this._formatUi().pointLabel(p.period.from) || p.period.from) + ' — ' + (this._formatUi().pointLabel(p.period.to) || p.period.to),
-        p.source.coverage && p.source.complete ? (pl ? 'Pokrycie: pełny okres' : 'Coverage: complete period') : p.source.complete === false ? (pl ? 'Pokrycie: częściowe dane' : 'Coverage: partial data') : (pl ? 'Pokrycie: kompletność nieustalona' : 'Coverage: completeness unknown')
+        reportSource, (pl ? 'Okres: ' : 'Period: ') + reportDate(p.period.from) + ' — ' + reportDate(p.period.to),
+        p.source.coverage && p.source.complete ? (pl ? 'Dane: pełny okres' : 'Data: whole period') : p.source.complete === false ? (pl ? 'Dane: niepełne' : 'Data: incomplete') : (pl ? 'Dane: mogą być niepełne' : 'Data: may be incomplete')
       ], _esc)}
-      ${p.unique_problems == null || p.total == null || p.source.retained_entries == null ? `<p role="status">${tr('Brak danych dla części liczników zachowanych wpisów; nie oznacza to zera.', 'No data for some retained-entry counts; this does not mean zero.')}</p>` : ''}
-      <details data-log-disclosure-key="summary-preview"><summary>${tr('Źródło, zakres i ograniczenia', 'Source, range and limitations')}</summary>
-      <p>${tr('Poprzedni zakończony okres kalendarzowy; do nie obejmuje końca przedziału.', 'Previous completed calendar period; the end is exclusive.')}</p>
-      <dl><dt>${tr('Od / do', 'From / to')}</dt><dd>${_esc(this._formatUi().pointLabel(p.period.from) || p.period.from)} / ${_esc(this._formatUi().pointLabel(p.period.to) || p.period.to)}</dd>
-      <dt>${tr('Efektywna strefa', 'Effective timezone')}</dt><dd>${_esc(p.effective_timezone)}</dd>
-      <dt>${tr('Źródło / metoda zliczania', 'Source / count semantics')}</dt><dd>${_esc(p.source.name)} / ${tr('zachowane agregaty Home Assistant', 'retained Home Assistant aggregates')}</dd>
-      <dt>${tr('Zachowane wpisy / różne problemy / wystąpienia (HA)', 'Retained entries / unique problems / occurrences (HA)')}</dt><dd>${_esc(p.source.retained_entries)} / ${_esc(p.unique_problems ?? tr('Brak danych', 'No data'))} / ${_esc(p.total ?? tr('Brak danych', 'No data'))}</dd></dl>
-      <p>${_esc(p.period.from)} / ${_esc(p.period.to)}</p>
-      <p>${p.source.coverage ? tr('Liczby dotyczą zapisanych godzinowych agregatów. Pokrycie dotyczy obserwacji okresu; podgląd nie wysyła emaila.', 'Counts describe stored hourly aggregates. Coverage describes observation of the period; preview does not send email.') : tr('Zachowane agregaty ostatniej obserwacji, nie pełna historia zdarzeń. Liczniki mogą obejmować całe życie wpisu; brakujące znaczniki czasu ograniczają kompletność. Nie wysyła emaila i nie zapisuje historii ani digestu.', 'Retained last-observed aggregates, not full event history. Counts may cover the lifetime of an entry; missing timestamps limit completeness. This does not send email or write history or a digest.')}</p></details></section>` :
+      ${p.unique_problems == null || p.total == null || p.source.retained_entries == null ? `<p role="status">${tr('Części liczb brakuje. Brak danych nie oznacza zera.', 'Some numbers are missing. Missing data does not mean zero.')}</p>` : ''}
+      <details data-log-disclosure-key="summary-preview"><summary>${tr('Skąd są te dane', 'About this data')}</summary>
+      <p>${tr('Poprzedni zakończony okres; chwila końcowa nie jest wliczona.', 'Previous completed period; the end itself is not included.')}</p>
+      <dl><dt>${tr('Od / do', 'From / to')}</dt><dd>${_esc(reportDate(p.period.from))} / ${_esc(reportDate(p.period.to))}</dd>
+      <dt>${tr('Strefa czasowa raportu', 'Report time zone')}</dt><dd>${_esc(p.effective_timezone)}</dd>
+      <dt>${tr('Źródło', 'Source')}</dt><dd>${_esc(reportSource)}</dd>
+      <dt>${tr('Wpisy / różne problemy / wystąpienia', 'Entries / different problems / occurrences')}</dt><dd>${_esc(p.source.retained_entries)} / ${_esc(p.unique_problems ?? tr('Brak danych', 'No data'))} / ${_esc(p.total ?? tr('Brak danych', 'No data'))}</dd></dl>
+      <p>${tr('Dokładny czas', 'Exact time')}: ${_esc(p.period.from)} / ${_esc(p.period.to)}</p>
+      <p>${p.source.coverage ? tr('Liczby pochodzą z danych zapisywanych co godzinę. Podgląd nie wysyła e-maila.', 'The numbers come from data saved every hour. The preview does not send an email.') : tr('Home Assistant przechowuje tylko ostatnie wpisy dziennika, więc to nie jest pełna historia. Licznik wpisu może obejmować też wcześniejsze powtórzenia. Podgląd niczego nie wysyła ani nie zapisuje.', 'Home Assistant keeps only recent log entries, so this is not the full history. The count of an entry can include earlier repeats. The preview sends and saves nothing.')}</p></details></section>` :
       m.previewStatus.reason !== 'initial' ? `<section class="schedule-preview">${state(m.previewStatus)}<p>${_esc(reason[m.previewStatus.reason] || reason.read_failed)}</p></section>` : '';
     const legacy = ['daily', 'weekly'].map(c => {
       const id = 'automation.ha_tools_log_email_' + c, entity = this._hass?.states?.[id], value = entity?.state;
       const known = value === 'on' || value === 'off';
       return `<article class="schedule-card"><strong>${_esc(cadence(c))}</strong><p><code>${id}</code></p>
         <p>${known ? (value === 'on' ? tr('Włączona', 'Enabled') : tr('Wyłączona', 'Disabled')) : tr('Brak danych', 'No data')}</p>
-        ${value === 'on' ? `<p class="schedule-legacy-warning">⚠ ${tr('Skonfigurowana starsza automatyzacja może wysyłać ten sam raport. Możliwe duplikaty po włączeniu obu torów. Sprawdź powyższe ID w HA.', 'A configured legacy automation may send the same report. Duplicate reports are possible if both paths are enabled. Inspect this ID in HA.')}</p>` :
-          !entity ? `<p>${tr('Brak encji w odczycie; nie potwierdza to braku automatyzacji.', 'Entity absent from the read; this does not confirm that no automation exists.')}</p>` : ''}
-        ${known ? `<button type="button" class="toggle-btn" id="btn-${c}-toggle" ${m.writing || this._legacyRequest || !this._emailAllowed() ? 'disabled' : ''}>${value === 'on' ? tr('Wyłącz starszą automatyzację', 'Disable legacy automation') : tr('Włącz starszą automatyzację', 'Enable legacy automation')}</button>` : ''}${this._renderLegacyResult(id)}</article>`;
+        ${value === 'on' ? `<p class="schedule-legacy-warning">⚠ ${tr('Ta starsza automatyzacja może wysyłać ten sam raport. Jeśli włączysz też harmonogram, raport może przychodzić dwa razy.', 'This older automation may send the same report. With a schedule enabled as well, the report may arrive twice.')}</p>` :
+          !entity ? `<p>${tr('Nie widać automatyzacji o tej nazwie.', 'No automation with this name is visible.')}</p>` : ''}
+        ${known ? `<button type="button" class="toggle-btn" id="btn-${c}-toggle" ${m.writing || this._legacyRequest || !this._emailAllowed() ? 'disabled' : ''}>${value === 'on' ? tr('Wyłącz starszą automatyzację', 'Disable older automation') : tr('Włącz starszą automatyzację', 'Enable older automation')}</button>` : ''}${this._renderLegacyResult(id)}</article>`;
     }).join('');
-    return `<section class="server-schedules"><h3>${tr('Harmonogramy serwerowe dziennika', 'Server log schedules')} (${logRows.length})</h3>
+    return `<section class="server-schedules"><h3>${tr('Harmonogramy raportu dziennika', 'Log report schedules')} (${logRows.length})</h3>
       ${state(m.status)}<p>${_esc(reason[m.status.reason] || reason.read_failed)}</p>
       <div class="server-schedule-actions"><button type="button" id="schedule-refresh" ${m.reading || m.writing ? 'disabled' : ''}>${tr('Odśwież harmonogramy', 'Refresh schedules')}</button>
       <button type="button" id="schedule-new" ${!busy && ['success', 'no_data'].includes(m.status.state) ? '' : 'disabled'}>${tr('Nowy harmonogram', 'New schedule')}</button></div>
       <p>${tr('Godzina wysyłki dotyczy strefy czasowej Home Assistant, chyba że harmonogram ma własną. Przy zmianie czasu godzina, której nie ma, przesuwa się o godzinę do przodu, a powtórzona wysyła raz. Dzień 29–31 w krótszym miesiącu oznacza ostatni dzień miesiąca.', 'The send time uses the Home Assistant time zone unless the schedule has its own. When clocks change, a time that does not exist moves one hour forward, and a repeated time sends once. Day 29–31 in a shorter month means the last day of the month.')}</p>
-      <div class="server-schedule-list">${logRows.map((row, i) => `<article class="schedule-card"><h4>${_esc(cadence(row.cadence))} — ${_esc(row.time)}</h4>
+      <div class="server-schedule-list">${shown.map(([row, i]) => `<article class="schedule-card"><h4>${_esc(cadence(row.cadence))} — ${_esc(row.time)}</h4>
         <p>${row.enabled ? tr('Włączony', 'Enabled') : tr('Wyłączony', 'Disabled')}</p>
         <p>${tr('Strefa czasowa', 'Time zone')}: ${_esc(row.effective_timezone || row.timezone || tr('Brak danych', 'No data'))}${row.timezone ? '' : ` (${_esc(tr('jak w Home Assistant', 'as in Home Assistant'))})`}</p>
         ${row.cadence === 'weekly' ? `<p>${tr('Dzień tygodnia', 'Weekday')}: ${_esc(days[row.weekday ?? 0])}</p>` : ''}
@@ -3474,25 +3476,32 @@ class HALogEmail extends HTMLElement {
         <p>${tr('Następna wysyłka', 'Next send')}: ${(markup => `<span data-schedule-next-fire="${i}" data-markup="${_esc(markup)}">${markup}</span>`)(this._nextFireMarkup(row))}</p>
         <details data-log-disclosure-key="next-${_esc(row.id)}"><summary>${tr('Szczegóły terminu', 'Time details')}</summary>
           <p>ID: <code>${_esc(row.id)}</code></p>
-          <p>${tr('Dokładny czas z serwera (UTC)', 'Exact server time (UTC)')}: ${_esc(row.next_fire || tr('Brak danych', 'No data'))}</p>
-          <p>${tr('Strefa kalendarza serwera', 'Server calendar timezone')}: ${_esc(row.effective_timezone || tr('Brak danych', 'No data'))}</p></details>
+          <p>${tr('Dokładny czas (UTC)', 'Exact time (UTC)')}: ${_esc(row.next_fire || tr('Brak danych', 'No data'))}</p>
+          <p>${tr('Strefa czasowa harmonogramu', 'Schedule time zone')}: ${_esc(row.effective_timezone || tr('Brak danych', 'No data'))}</p></details>
         <button type="button" id="schedule-edit-${i}" data-schedule-edit="${i}" ${editable ? '' : 'disabled'}>${tr('Edytuj', 'Edit')}</button></article>`).join('')}</div>
-      ${!logRows.length ? `<p>${tr('Brak danych harmonogramów dziennika.', 'No data for log schedules.')}</p>` : ''}${editor}${preview}
-      <details class="schedule-legacy" data-log-disclosure-key="legacy" ${['daily', 'weekly'].some(c => this._hass?.states?.['automation.ha_tools_log_email_' + c]?.state === 'on') ? 'open' : ''}><summary>${tr('Starsze automatyzacje HA — osobny tor', 'Legacy HA automations — separate path')}</summary>
-        <p>${tr('Otwarcie i zapis harmonogramu nie przełączają, nie usuwają i nie migrują automatyzacji. Ich przyciski działają tylko po świadomym wyborze. Ostrzeżenie nie sprawdza treści innych automatyzacji.', 'Opening or saving a schedule does not toggle, delete or migrate automations. Their buttons act only on explicit selection. This warning does not inspect other automation contents.')}</p>
+      ${logRows.length > LOG_SCHEDULE_PAGE ? `<div class="server-schedule-actions server-schedule-more"><p role="status" data-schedule-count>${tr('Pokazano', 'Shown')} ${shown.length} ${tr('z', 'of')} ${logRows.length}</p>${shown.length < logRows.length ? `<button type="button" id="schedule-more">${tr('Pokaż więcej', 'Show more')}</button>` : ''}</div>` : ''}
+      ${!logRows.length && ['success', 'no_data'].includes(m.status.state) ? `<p>${tr('Nie masz jeszcze harmonogramów. Utwórz pierwszy przyciskiem „Nowy harmonogram”.', 'You have no schedules yet. Create the first one with “New schedule”.')}</p>` : ''}${editor}${preview}
+      <details class="schedule-legacy" data-log-disclosure-key="legacy" ${['daily', 'weekly'].some(c => this._hass?.states?.['automation.ha_tools_log_email_' + c]?.state === 'on') ? 'open' : ''}><summary>${tr('Starsze automatyzacje', 'Older automations')}</summary>
+        <p>${tr('Dawniej raporty wysyłały te automatyzacje. Harmonogramy powyżej ich nie zmieniają; włączysz je i wyłączysz tylko tutaj lub w Home Assistant. Karta nie sprawdza innych automatyzacji.', 'These automations used to send the reports. The schedules above do not change them; turn them on or off only here or in Home Assistant. The card does not check other automations.')}</p>
         <div class="server-schedule-list">${legacy}</div></details></section>`;
   }
 
   _bindServerSchedules() {
     const controller = this._serverSchedules, root = this.shadowRoot;
-    const actions = { refresh: () => controller.refresh(), new: () => controller.create(), save: () => {
+    const actions = { refresh: () => controller.refresh(), more: () => this._showMoreSchedules(), new: () => { controller.create(); this._showScheduleEditor(); }, save: () => {
+      this._schedulePinned = controller.model().draft?.id || null;
       this._scheduleSaveFocus = root.activeElement?.id === 'schedule-save' ? controller.model().draft?.id : null;
       return controller.save();
     },
-      cancel: () => controller.cancel(), preview: () => controller.preview() };
-    for (const [id, action] of Object.entries(actions)) root.getElementById('schedule-' + id)?.addEventListener('click', action);
+      cancel: () => {
+        const id = controller.model().draft?.id;
+        controller.cancel();
+        const index = rows.findIndex(row => row.id === id);
+        root.getElementById(index < 0 ? 'schedule-new' : 'schedule-edit-' + index)?.focus();
+      }, preview: () => controller.preview() };
     const rows = controller.model().rows.filter(row => row.kind === 'log_digest');
-    root.querySelectorAll('[data-schedule-edit]').forEach(button => button.addEventListener('click', () => controller.edit(rows[Number(button.dataset.scheduleEdit)]?.id)));
+    for (const [id, action] of Object.entries(actions)) root.getElementById('schedule-' + id)?.addEventListener('click', action);
+    root.querySelectorAll('[data-schedule-edit]').forEach(button => button.addEventListener('click', () => { controller.edit(rows[Number(button.dataset.scheduleEdit)]?.id); this._showScheduleEditor(); }));
     for (const [id, key] of [['cadence', 'cadence'], ['time', 'time'], ['timezone', 'timezone'], ['weekday', 'weekday'], ['month-day', 'month_day'], ['enabled', 'enabled']]) {
       const field = root.getElementById('schedule-' + id);
       field?.addEventListener('input', () => {
@@ -3504,48 +3513,6 @@ class HALogEmail extends HTMLElement {
       });
       if (key === 'cadence') field?.addEventListener('change', () => this._render());
     }
-  }
-
-  _buildEmailPreview() {
-    const data = this._logData;
-    if (!data || data.unavailable) return '<p style="color:var(--bento-text-secondary)">Log data unavailable.</p>';
-
-    const errors = data.errors || [];
-    const warnings = data.warnings || [];
-    const date = this._formatUi().pointLabel(Date.now());
-
-    return `
-      <div style="font-family:Arial,sans-serif;background:#1a1a2e;color:#e2e8f0;padding:16px;border-radius:8px;font-size:13px;max-height:300px;overflow-y:auto">
-        <h3 style="margin:0 0 8px;color:#3b82f6">\uD83D\uDEA8 Home Assistant Log Summary</h3>
-        <p style="margin:0 0 8px;color:#94a3b8">Generated: ${date}</p>
-        
-        <div style="margin-bottom:12px">
-          <h4 style="color:#ef4444;margin:0 0 6px">\u274C Errors (${errors.length})</h4>
-          ${errors.length === 0 ? '<p style="color:#10b981">\u2705 No errors in last 24h</p>' :
-            errors.slice(0, 10).map(e => `
-              <div style="background:#2d1b1b;border-left:3px solid #ef4444;padding:6px 8px;margin-bottom:4px;border-radius:0 4px 4px 0">
-                <span style="color:#94a3b8;font-size:11px">${e.when ? this._formatUi().pointLabel(e.when) || '—' : ''}</span>
-                ${e.domain ? `<span style="color:#f87171;font-size:11px"> [${_esc(e.domain)}]</span>` : ''}
-                <div style="margin-top:2px">${_esc((e.message || '').substring(0, 120))}${(e.message || '').length > 120 ? '...' : ''}</div>
-              </div>
-            `).join('') + (errors.length > 10 ? `<p style="color:#94a3b8;font-size:11px">...and ${errors.length - 10} more</p>` : '')
-          }
-        </div>
-        
-        <div>
-          <h4 style="color:#f59e0b;margin:0 0 6px">\u26A0\uFE0F Warnings (${warnings.length})</h4>
-          ${warnings.length === 0 ? '<p style="color:#10b981">\u2705 No warnings in last 24h</p>' :
-            warnings.slice(0, 10).map(e => `
-              <div style="background:#2d2410;border-left:3px solid #f59e0b;padding:6px 8px;margin-bottom:4px;border-radius:0 4px 4px 0">
-                <span style="color:#94a3b8;font-size:11px">${e.when ? this._formatUi().pointLabel(e.when) || '—' : ''}</span>
-                ${e.domain ? `<span style="color:#fbbf24;font-size:11px"> [${_esc(e.domain)}]</span>` : ''}
-                <div style="margin-top:2px">${_esc((e.message || '').substring(0, 120))}${(e.message || '').length > 120 ? '...' : ''}</div>
-              </div>
-            `).join('') + (warnings.length > 10 ? `<p style="color:#94a3b8;font-size:11px">...and ${warnings.length - 10} more</p>` : '')
-          }
-        </div>
-      </div>
-    `;
   }
 
   _cancelFilterFocus() {
@@ -3699,7 +3666,7 @@ class HALogEmail extends HTMLElement {
     const focusSelection = focused && typeof focused.selectionStart === 'number' ? [focused.selectionStart, focused.selectionEnd] : null;
     const focusTab = focused?.dataset?.tab;
     if (!this._hass || this._hass.connected === false || this._hass.connection?.connected === false) {
-      this.shadowRoot.innerHTML = `<ha-card style="padding:20px"><p>${this._lang === 'pl' ? 'Brak połączenia. Dane odrzucono.' : 'Disconnected. Data discarded.'}</p></ha-card>`;
+      this.shadowRoot.innerHTML = `<ha-card style="padding:20px"><p>${this._lang === 'pl' ? 'Brak połączenia z Home Assistant.' : 'No connection to Home Assistant.'}</p></ha-card>`;
       return;
     }
     if (this._hass.user?.is_admin !== true) {
@@ -3715,15 +3682,15 @@ class HALogEmail extends HTMLElement {
     const totalErrors = errors.length;
     const totalWarnings = warnings.length;
     let statusLabel;
-    if (this._activeTab === 'schedule') statusLabel = this._lang === 'pl' ? 'Harmonogramy serwerowe' : 'Server schedules';
+    if (this._activeTab === 'schedule') statusLabel = this._lang === 'pl' ? 'Harmonogramy' : 'Schedules';
     else if (this._activeTab === 'history') statusLabel = this._lang === 'pl' ? 'Historia wysyłek' : 'Send history';
     else if (unavailable) statusLabel = this._lang === 'pl' ? 'Niedostępne' : 'Unavailable';
     else if (retained && totalErrors > 0) statusLabel = this._countLabel(totalErrors, 'error');
     else if (retained && totalWarnings > 0) statusLabel = this._countLabel(totalWarnings, 'warning');
     else if (retained?.partial) statusLabel = this._lang === 'pl' ? 'Częściowe dane' : 'Partial data';
-    else if (retained) statusLabel = this._lang === 'pl' ? 'Brak zachowanych problemów' : 'No retained problems';
+    else if (retained) statusLabel = this._lang === 'pl' ? 'Brak problemów' : 'No problems';
     else statusLabel = totalErrors > 0 ? this._countLabel(totalErrors, 'error') : totalWarnings > 0 ? this._countLabel(totalWarnings, 'warning') :
-      (this._lang === 'pl' ? 'Brak zachowanych problemów' : 'No retained problems');
+      (this._lang === 'pl' ? 'Brak problemów' : 'No problems');
     // With HA Tools Email 2.5.0+ entities the header also shows the 24 h counts, and the
     // badge says it counts the current (deduplicated, cleared on restart) HA log.
     const logWindow = this._logWindowState();
@@ -3757,24 +3724,25 @@ class HALogEmail extends HTMLElement {
       tabContent = this._renderServerSchedules() + `<section aria-label="${this._t.smtpService}"><div class="section-header">${this._t.smtpService}</div>${smtpHtml}</section>`;
     } else if (this._activeTab === 'preview') {
       const m = this._mailPreview.model();
-      const messages = { initial: this._lang === 'pl' ? 'Wybierz okres i odczytaj podgląd.' : 'Select a period and read the preview.',
-        loading: this._lang === 'pl' ? 'Odczytywanie…' : 'Reading…', loaded: '',
-        mail_upgrade_required: this._lang === 'pl' ? 'Wymagana integracja HA Tools Email 2.3.0+.' : 'HA Tools Email 2.3.0+ is required.',
-        read_timeout: this._lang === 'pl' ? 'Odczyt przekroczył limit czasu. Odśwież świadomie.' : 'Read timed out. Refresh explicitly.' };
+      const messages = { initial: this._lang === 'pl' ? 'Wybierz okres i kliknij „Odśwież dane”.' : 'Choose a period and select “Refresh data”.',
+        loading: this._lang === 'pl' ? 'Wczytywanie…' : 'Loading…', loaded: '',
+        not_loaded: this._notLoadedText(),
+        mail_upgrade_required: this._lang === 'pl' ? 'Potrzebna jest integracja HA Tools Email 2.3.0 lub nowsza.' : 'HA Tools Email 2.3.0 or later is needed.',
+        read_timeout: this._lang === 'pl' ? 'Wczytywanie trwało zbyt długo. Spróbuj ponownie.' : 'Loading took too long. Try again.' };
       tabContent = `<div class="section-header">${this._t.emailPreview}</div>${this._renderMailControls()}
         <button id="btn-refresh-preview" ${m.previewing || !this._emailAllowed() ? 'disabled' : ''}>${this._t.refreshData}</button>
-        <p role="status">${_esc(messages[m.previewStatus.reason] ?? (this._lang === 'pl' ? 'Nie udało się odczytać podglądu.' : 'Preview could not be read.'))}</p>
-        <p>${this._lang === 'pl' ? 'Rzeczywista treść maila z serwera. Filtry listy nie zmieniają raportu.' : 'Actual email content from the server. List filters do not change the report.'}</p>
+        <p role="status">${_esc(messages[m.previewStatus.reason] ?? (this._lang === 'pl' ? 'Nie udało się wczytać podglądu. Spróbuj ponownie.' : 'The preview could not be loaded. Try again.'))}</p>
+        <p>${this._lang === 'pl' ? 'Tak będzie wyglądał e-mail. Filtry listy nie zmieniają raportu.' : 'This is how the email will look. The list filters do not change the report.'}</p>
         ${this._renderMailFrame(m.preview, 'manual-mail-frame')}`;
     } else if (this._activeTab === 'send') {
       tabContent = `
         ${this._renderMailControls(false)}
-        <p>${this._lang === 'pl' ? 'Raport przygotowuje serwer. Brakujące dane pozostają oznaczone w mailu.' : 'The server prepares the report. Missing data remains labelled in the email.'}</p>
+        <p>${this._lang === 'pl' ? 'Raport przygotowuje Home Assistant. Jeśli brakuje danych, e-mail to zaznacza.' : 'Home Assistant prepares the report. If data is missing, the email says so.'}</p>
         <div class="send-grid">${['daily', 'weekly', 'monthly'].map((cadence, i) => {
           const pl = this._lang === 'pl';
           const title = (pl ? ['Dzienny', 'Tygodniowy', 'Miesięczny'] : ['Daily', 'Weekly', 'Monthly'])[i];
           const scope = this._mailPeriodMode === 'calendar'
-            ? (pl ? ['Poprzedni pełny dzień', 'Poprzedni pełny tydzień od poniedziałku', 'Poprzedni pełny miesiąc'] : ['Previous completed day', 'Previous completed ISO week', 'Previous completed month'])[i]
+            ? (pl ? ['Poprzedni pełny dzień', 'Poprzedni pełny tydzień od poniedziałku', 'Poprzedni pełny miesiąc'] : ['Previous completed day', 'Previous completed week, from Monday', 'Previous completed month'])[i]
             : (pl ? ['Ostatnie 24 godziny', 'Ostatnie 7 dni', 'Ostatnie 30 dni'] : ['Last 24 hours', 'Last 7 days', 'Last 30 days'])[i];
           const label = (pl ? ['Wyślij raport dzienny', 'Wyślij raport tygodniowy', 'Wyślij raport miesięczny'] : ['Send daily report', 'Send weekly report', 'Send monthly report'])[i];
           return `<div class="send-card"><div class="send-title">${title}</div><div class="send-desc">${scope}</div><button class="send-btn" id="btn-send-${cadence}" aria-label="${label}" ${this._emailRequest || !this._emailAllowed() || !this._hasHaToolsEmail() || this._mailUnset() ? 'disabled' : ''}>${label}</button></div>`;
@@ -3790,7 +3758,7 @@ class HALogEmail extends HTMLElement {
         <div class="info-card" style="padding:16px">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
             <div>
-              <p style="margin:0;font-weight:600;font-size:13px">🔔 ${this._lang === 'pl' ? 'Bieżące sprawdzanie błędów' : 'Live error polling'}</p>
+              <p style="margin:0;font-weight:600;font-size:13px">🔔 ${this._lang === 'pl' ? 'Bieżące sprawdzanie błędów' : 'Live error checks'}</p>
               <p style="margin:4px 0 0;font-size:11px;color:var(--bento-text-secondary,#64748B)">
                 ${this._pollingEnabled ? (this._lang === 'pl' ? '🟢 Aktywne — sprawdzanie co ' : '🟢 Active — checking every ') + (this._pollingIntervalSec < 60 ? this._pollingIntervalSec + ' s' : (this._pollingIntervalSec / 60) + ' min') : (this._lang === 'pl' ? '⚫ Wyłączone' : '⚫ Disabled')}
               </p>
@@ -3815,7 +3783,7 @@ class HALogEmail extends HTMLElement {
           <details style="margin-top:8px">
             <summary style="cursor:pointer;font-weight:600;font-size:12px;color:var(--bento-primary)">${this._lang === 'pl' ? 'Pokaż YAML automatyzacji' : 'Show automation YAML'}</summary>
             <pre style="background:#1e293b;color:#e2e8f0;padding:12px;border-radius:8px;font-size:11px;overflow-x:auto;line-height:1.5;margin-top:8px">alias: "Log Email - Instant Error Alert"
-description: "${this._lang === 'pl' ? 'Wyślij powiadomienie przy nowym błędzie w system_log' : 'Send notification on new system_log error'}"
+description: "${this._lang === 'pl' ? 'Powiadomienie o nowym błędzie w dzienniku' : 'Notification about a new error in the log'}"
 trigger:
   - platform: event
     event_type: system_log_event
@@ -4067,6 +4035,8 @@ ${_LOG_RECORD_CSS}
 .server-schedules h3, .server-schedules h4 { margin: 12px 0 8px; }
 .server-schedule-list, .server-schedule-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .server-schedule-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.server-schedule-more { align-items: center; margin-block: 12px; }
+.server-schedule-more p { margin: 0; }
 .server-schedules button, .server-schedules input:not([type="checkbox"]), .server-schedules select {
   min-height: 44px; min-width: 44px; box-sizing: border-box; font: inherit;
   border: 1px solid var(--bento-border); border-radius: 8px; color: var(--bento-text); background: var(--bento-bg);
@@ -4287,7 +4257,7 @@ ${headerTitle}
     const status = unavailable ? (this._lang === 'pl' ? 'Niedostępne' : 'Unavailable') :
       errors ? this._countLabel(errors, 'error') : warnings ? this._countLabel(warnings, 'warning') :
       model.partial ? (this._lang === 'pl' ? 'Częściowe dane' : 'Partial data') :
-      (this._lang === 'pl' ? 'Brak zachowanych problemów' : 'No retained problems');
+      (this._lang === 'pl' ? 'Brak problemów' : 'No problems');
     const badge = root.querySelector('.header-badge');
     if (badge) badge.textContent = badge.hasAttribute('data-log-current') ? this._currentLogLabel(status) : status;
   }
@@ -4319,40 +4289,40 @@ ${headerTitle}
     const activeFilters = ['severity', 'source', 'period'].filter(key => this._logFilters[key] !== (key === 'period' ? '24h' : 'all'));
     const filterValue = key => key === 'source' ? sources.find(([value]) => value === this._logFilters.source)?.[1] :
       key === 'period' ? periods.find(([value]) => value === this._logFilters.period)?.[1] : key === 'severity' ? levelLabel(this._logFilters[key]) : this._logFilters[key];
-    const labels = pl ? ['Poziom', 'Źródło', 'Ostatnie wystąpienie', 'Komunikat', 'Wystąpienia (HA)'] :
-      ['Severity', 'Source', 'Last occurrence', 'Message', 'Occurrences (HA)'];
-    return `<section class="retained-logs" aria-label="${pl ? 'Zachowany dziennik' : 'Retained log'}">
+    const labels = pl ? ['Poziom', 'Źródło', 'Ostatnie wystąpienie', 'Komunikat', 'Wystąpienia'] :
+      ['Severity', 'Source', 'Last occurrence', 'Message', 'Occurrences'];
+    return `<section class="retained-logs" aria-label="${pl ? 'Dziennik' : 'Log'}">
       <div class="log-filters">
         <label for="log-search">${pl ? 'Szukaj w dzienniku' : 'Search logs'}<input type="search" id="log-search" value="${_esc(this._logFilters.search || '')}" autocomplete="off"></label>
         ${select('severity', pl ? 'Poziom' : 'Severity', [['all', pl ? 'Wszystkie' : 'All'], ...severities.map(value => [value, levelLabel(value)])])}
         ${select('source', pl ? 'Źródło' : 'Source', [['all', pl ? 'Wszystkie źródła' : 'All sources'], ...sources])}
-        ${select('period', pl ? 'Zachowany okres' : 'Retained period', periods)}
+        ${select('period', pl ? 'Okres' : 'Period', periods)}
         <button type="button" class="refresh-btn" id="log-refresh">${this._t.refreshData}</button>
       </div>
       <div class="log-filter-chips">${activeFilters.map(key => `<button type="button" data-log-clear-filter="${key}" aria-label="${_esc((pl ? 'Zresetuj filtr' : 'Reset filter') + ': ' + filterLabels[key] + ' — ' + filterValue(key))}">${_esc(filterLabels[key])}: ${_esc(filterValue(key))} <span aria-hidden="true">×</span></button>`).join('')}</div>
       <div data-log-search-results>
       <div class="log-model-counts">
-        <div data-log-metric="unique">${this._countLabel(model.unavailable ? '—' : model.unique, model.partial ? 'current snapshot row' : 'unique problem')}</div>
+        <div data-log-metric="unique">${this._countLabel(model.unavailable ? '—' : model.unique, model.partial ? 'current entry' : 'unique problem')}</div>
         <div data-log-metric="occurrences">${this._countLabel(model.unavailable || model.occurrences == null ? '—' : model.occurrences, 'occurrence')}</div>
-        ${model.filteredUnique > model.unique ? `<div data-log-metric="shown">${pl ? 'pokazano' : 'shown'} ${model.unique}/${model.filteredUnique} (${pl ? 'limit karty' : 'card cap'})</div>` : ''}
+        ${model.filteredUnique > model.unique ? `<div data-log-metric="shown">${pl ? 'pokazano' : 'shown'} ${model.unique}/${model.filteredUnique} (${pl ? 'limit karty' : 'card limit'})</div>` : ''}
       </div>
       ${this._loading ? `<p role="status">${this._t.loading}</p>` : ''}
-      ${!model.rows.length ? `<p role="status">${pl ? 'Brak zachowanych wpisów dla wybranego okresu i filtrów.' : 'No retained entries for the selected period and filters.'}</p>` :
+      ${!model.rows.length ? `<p role="status">${pl ? 'Brak wpisów dla wybranego okresu i filtrów.' : 'No entries for the selected period and filters.'}</p>` :
         `<table class="history-records" role="table"><caption>${pl ? 'Wyświetlone problemy' : 'Displayed problems'} (${model.unique})</caption><thead role="rowgroup"><tr role="row">${labels.map(label => `<th scope="col" role="columnheader">${label}</th>`).join('')}</tr></thead><tbody role="rowgroup">
-        ${model.rows.map(row => `<tr role="row" data-log-identity="${_esc(row.identity)}">${[levelLabel(row.level), row.domain, row.when ? rangeDate(Date.parse(row.when)) : '—', row.message, row.count ?? '—'].map((value, i) => `<td role="cell" data-label="${labels[i]}">${i === 3 && String(value ?? '').length > 320 ? `<span data-log-excerpt>${_esc(_logDigestExcerptP2(value))}</span><details data-log-disclosure-key="log-message-${_esc(row.identity)}"><summary>${pl ? 'Pełne zachowane szczegóły' : 'Full retained details'}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;user-select:text;-webkit-user-select:text">${_esc(value)}</pre></details>` : _esc(value)}${i === 2 && row.when ? `<details data-log-disclosure-key="log-time-${_esc(row.identity)}"><summary>${pl ? 'Surowy czas' : 'Raw time'}</summary><p>${_esc(row.when)}</p></details>` : ''}</td>`).join('')}</tr>`).join('')}
+        ${model.rows.map(row => `<tr role="row" data-log-identity="${_esc(row.identity)}">${[levelLabel(row.level), row.domain, row.when ? rangeDate(Date.parse(row.when)) : '—', row.message, row.count ?? '—'].map((value, i) => `<td role="cell" data-label="${labels[i]}">${i === 3 && String(value ?? '').length > 320 ? `<span data-log-excerpt>${_esc(_logDigestExcerptP2(value))}</span><details data-log-disclosure-key="log-message-${_esc(row.identity)}"><summary>${pl ? 'Cały komunikat' : 'Full message'}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;user-select:text;-webkit-user-select:text">${_esc(value)}</pre></details>` : _esc(value)}${i === 2 && row.when ? `<details data-log-disclosure-key="log-time-${_esc(row.identity)}"><summary>${pl ? 'Dokładny czas' : 'Exact time'}</summary><p>${_esc(row.when)}</p></details>` : ''}</td>`).join('')}</tr>`).join('')}
         </tbody></table>`}
-      <p data-log-source-summary>${pl ? 'Źródło' : 'Source'}: ${_esc(sourceLabel(model.source))} · ${pl ? 'Wybrany okres' : 'Selected period'}: ${_esc(periodWord(model.period))} · ${pl ? 'Zaobserwowany zakres' : 'Observed retained range'}: ${_esc(rangeDate(model.first))} — ${_esc(rangeDate(model.last))} · ${pl ? 'Pokazano / limit' : 'Shown / cap'}: ${model.unique} / ${model.cap} · ${pl ? 'Strefa czasowa' : 'Time zone'}: ${_esc(format.timeZone)} · ${model.unavailable ? (pl ? 'Dane niedostępne' : 'Data unavailable') : model.partial ? (pl ? 'Tylko bieżące liczniki, bez historii' : 'Current counters only, no history') : (pl ? 'Home Assistant przechowuje tylko ostatnie wpisy' : 'Home Assistant keeps only recent entries')}</p>
-      ${model.occurrences == null && !model.unavailable ? `<p role="status">${pl ? 'Liczba wystąpień (HA) nieznana.' : 'HA occurrence count unknown.'}</p>` : ''}
-      ${model.partial ? `<p role="status">${!this._logData || this._logData.unavailable ? (pl ? 'Dane dziennika niedostępne lub jeszcze niesprawdzone. Nie pokazujemy wcześniejszych wierszy.' : 'Log data unavailable or not checked yet. Previous rows are not shown.') : (pl ? 'Częściowe dane — tylko bieżący odczyt sensora. Nie stanowi historii dla wybranego zachowanego okresu.' : 'Partial — current sensor snapshot only. This cannot establish the selected retained period.')}</p>` : ''}
-      ${model.undated?.length ? `<details data-log-disclosure-key="undated"><summary>${pl ? 'Nieznany czas · poza liczbami okresu' : 'Unknown time · outside period counts'} (${model.undated.length})</summary><ul>${model.undated.slice(0,model.cap).map(row => `<li>${_esc(levelLabel(row.level))} · ${_esc(row.domain)} · ×${_esc(row.count ?? '—')}: <span>${_esc(_logDigestExcerptP2(row.message))}</span>${row.message.length > 320 ? `<details data-log-disclosure-key="undated-message-${_esc(row.identity)}"><summary>${pl ? 'Pełne zachowane szczegóły' : 'Full retained details'}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text">${_esc(row.message)}</pre></details>` : ''}</li>`).join('')}</ul>${model.undated.length>model.cap?`<p>${pl ? 'Pokazano' : 'Shown'} ${model.cap}/${model.undated.length}</p>`:''}</details>` : ''}
-      <details data-log-disclosure-key="retained"><summary>${pl ? 'Źródło, zakres i ograniczenia' : 'Source, range and limitations'}</summary>
+      <p data-log-source-summary>${pl ? 'Źródło' : 'Source'}: ${_esc(sourceLabel(model.source))} · ${pl ? 'Wybrany okres' : 'Selected period'}: ${_esc(periodWord(model.period))} · ${pl ? 'Wpisy od–do' : 'Entries from–to'}: ${_esc(rangeDate(model.first))} — ${_esc(rangeDate(model.last))} · ${pl ? 'Pokazano / limit' : 'Shown / limit'}: ${model.unique} / ${model.cap} · ${pl ? 'Strefa czasowa' : 'Time zone'}: ${_esc(format.timeZone)} · ${model.unavailable ? (pl ? 'Dane niedostępne' : 'Data unavailable') : model.partial ? (pl ? 'Tylko bieżące liczniki, bez historii' : 'Current counters only, no history') : (pl ? 'Home Assistant przechowuje tylko ostatnie wpisy' : 'Home Assistant keeps only recent entries')}</p>
+      ${model.occurrences == null && !model.unavailable ? `<p role="status">${pl ? 'Liczba wystąpień jest nieznana.' : 'The number of occurrences is unknown.'}</p>` : ''}
+      ${model.partial ? `<p role="status">${!this._logData || this._logData.unavailable ? (pl ? 'Dziennik jest niedostępny albo jeszcze niewczytany. Kliknij „Odśwież dane”.' : 'The log is unavailable or not loaded yet. Select “Refresh data”.') : (pl ? 'To tylko bieżące liczniki, a nie wpisy z całego wybranego okresu.' : 'These are current counters only, not entries from the whole selected period.')}</p>` : ''}
+      ${model.undated?.length ? `<details data-log-disclosure-key="undated"><summary>${pl ? 'Nieznany czas · niewliczone do okresu' : 'Unknown time · not counted in the period'} (${model.undated.length})</summary><ul>${model.undated.slice(0,model.cap).map(row => `<li>${_esc(levelLabel(row.level))} · ${_esc(row.domain)} · ×${_esc(row.count ?? '—')}: <span>${_esc(_logDigestExcerptP2(row.message))}</span>${row.message.length > 320 ? `<details data-log-disclosure-key="undated-message-${_esc(row.identity)}"><summary>${pl ? 'Cały komunikat' : 'Full message'}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text">${_esc(row.message)}</pre></details>` : ''}</li>`).join('')}</ul>${model.undated.length>model.cap?`<p>${pl ? 'Pokazano' : 'Shown'} ${model.cap}/${model.undated.length}</p>`:''}</details>` : ''}
+      <details data-log-disclosure-key="retained"><summary>${pl ? 'Skąd są te dane' : 'About this data'}</summary>
       <p class="log-filter-scope">${pl ? 'Filtry dotyczą tylko tej listy. Nie zmieniają podglądu emaila, wysyłki ani harmonogramów.' : 'Filters apply only to this list. They do not change the email preview, sends or schedules.'}</p>
       <p>${pl ? 'Źródło' : 'Source'}: ${_esc(sourceLabel(model.source))}. ${pl ? 'Limit wierszy karty' : 'Card row limit'} (max_entries): ${model.cap}. ${pl ? 'Wybrany okres' : 'Selected period'}: ${_esc(periodWord(model.period))}.</p>
-      <p>${pl ? 'Pierwszy zachowany' : 'First retained'}: ${_esc(rangeDate(model.first))} · ${pl ? 'Ostatni zachowany' : 'Last retained'}: ${_esc(rangeDate(model.last))}</p>
-      <p>${model.partial && (!this._logData || this._logData.unavailable) ? (pl ? 'Dane dziennika niedostępne lub jeszcze niesprawdzone. Nie pokazujemy wcześniejszych wierszy.' : 'Log data unavailable or not checked yet. Previous rows are not shown.') : model.partial ? (pl ? 'Częściowe dane — tylko bieżący odczyt sensora. Nie stanowi historii dla wybranego zachowanego okresu.' : 'Partial — current sensor snapshot only. This cannot establish the selected retained period.') :
-        (pl ? 'Zachowane dane Home Assistant, nie pełna historia. Okres filtruje ostatni znany czas. Licznik HA może obejmować wcześniejsze powtórzenia; nie dowodzi liczby wystąpień wyłącznie w tym okresie.' :
-        'Home Assistant retained data, not a complete history. The period filters the last known time. HA aggregate counts can include older repetitions; they do not establish occurrences exclusively within this period.')}</p>
-      <p>ISO: ${_esc(rawDate(model.first))} — ${_esc(rawDate(model.last))}</p></details>
+      <p>${pl ? 'Najstarszy wpis' : 'Oldest entry'}: ${_esc(rangeDate(model.first))} · ${pl ? 'Najnowszy wpis' : 'Newest entry'}: ${_esc(rangeDate(model.last))}</p>
+      <p>${model.partial && (!this._logData || this._logData.unavailable) ? (pl ? 'Dziennik jest niedostępny albo jeszcze niewczytany. Kliknij „Odśwież dane”.' : 'The log is unavailable or not loaded yet. Select “Refresh data”.') : model.partial ? (pl ? 'To tylko bieżące liczniki, a nie wpisy z całego wybranego okresu.' : 'These are current counters only, not entries from the whole selected period.') :
+        (pl ? 'Home Assistant przechowuje tylko ostatnie wpisy, więc to nie jest pełna historia. Okres dotyczy ostatniego wystąpienia, a licznik może obejmować też wcześniejsze powtórzenia.' :
+        'Home Assistant keeps only recent entries, so this is not the full history. The period applies to the last occurrence, and the count can include earlier repeats.')}</p>
+      <p>${pl ? 'Dokładny czas (UTC)' : 'Exact time (UTC)'}: ${_esc(rawDate(model.first))} — ${_esc(rawDate(model.last))}</p></details>
       </div>
     </section>`;
 
@@ -4366,19 +4336,19 @@ ${headerTitle}
     const rows = (Array.isArray(this._logHistory) ? this._logHistory : []).filter(row => row && typeof row.ts === 'string' &&
       Number.isFinite(Date.parse(row.ts)) && Date.parse(row.ts) <= Date.now() && ['errors', 'warnings', 'total'].every(key => Number.isSafeInteger(row[key]) && row[key] >= 0)).slice(0, 24);
     return this._attemptHistory.render(this._lang) + `<section class="browser-snapshots">
-      <h3>${pl ? 'Odczyty dziennika w sesji przeglądarki' : 'Browser session log snapshots'} (${rows.length})</h3>
+      <h3>${pl ? 'Ostatnio wczytane liczby' : 'Recently loaded counts'} (${rows.length})</h3>
       ${createUiV3({ language: this._lang }).sourceSummary([
-        pl ? 'Źródło: lokalna sesja przeglądarki' : 'Source: local browser session',
-        pl ? 'Zakres: maks. 24 odczyty w sesji' : 'Range: at most 24 snapshots in the session',
-        pl ? 'Pokrycie: tylko odczyty lokalne, nie pełna historia' : 'Coverage: local snapshots only, not a complete history'
+        pl ? 'Źródło: ta przeglądarka' : 'Source: this browser',
+        pl ? 'Zakres: 24 ostatnie odczyty, do zamknięcia strony' : 'Range: the last 24 readings, until you close the page',
+        pl ? 'To nie jest pełna historia' : 'This is not the full history'
       ], _esc)}
-      <details data-log-disclosure-key="snapshots-source"><summary>${pl ? 'Źródło, zakres i ograniczenia' : 'Source, range and limitations'}</summary>
-      <p>${pl ? 'Lokalne liczniki odczytów, nie próby SMTP ani dowód dostarczenia. Maksymalnie 24 odczyty w sesji przeglądarki.' :
-        'Local read counts, not SMTP attempts or evidence of delivery. At most 24 snapshots in the browser session.'}</p></details>
-      ${this._browserCountsLegacy ? `<p role="status">${pl ? ' Starsze liczniki nie mają potwierdzonej tożsamości użytkownika.' : ' Legacy counts have no confirmed user identity.'}</p>` : ''}
-      ${rows.length ? `<table class="history-records" role="table"><caption>${pl ? 'Lokalne odczyty liczników' : 'Local count snapshots'}</caption><thead role="rowgroup"><tr role="row">${labels.map(label => `<th scope="col" role="columnheader">${label}</th>`).join('')}</tr></thead><tbody role="rowgroup">${rows.map(row =>
-        `<tr role="row" data-snapshot-key="${_logSnapshotKey(this,row)}">${[this._formatUi().pointLabel(row.ts) || '—' , row.errors, row.warnings, row.total].map((value, i) => `<td role="cell" data-label="${labels[i]}">${_esc(value)}${i === 0 ? `<details data-log-disclosure-key="snapshot-time-${_logSnapshotKey(this,row)}"><summary>${pl ? 'Surowy czas' : 'Raw time'}</summary><p>${_esc(row.ts)}</p></details>` : ''}</td>`).join('')}</tr>`).join('')}</tbody></table>` :
-        `<p>${pl ? 'Brak lokalnych odczytów.' : 'No local snapshots.'}</p>`}
+      <details data-log-disclosure-key="snapshots-source"><summary>${pl ? 'Skąd są te dane' : 'About this data'}</summary>
+      <p>${pl ? 'Liczby błędów i ostrzeżeń z chwil, gdy ta karta wczytywała dziennik. To nie są próby wysyłki.' :
+        'Numbers of errors and warnings from the moments when this card loaded the log. These are not send attempts.'}</p></details>
+      ${this._browserCountsLegacy ? `<p role="status">${pl ? ' Starsze liczby mogą pochodzić z konta innego użytkownika.' : ' Older numbers may come from another user’s account.'}</p>` : ''}
+      ${rows.length ? `<table class="history-records" role="table"><caption>${pl ? 'Wczytane liczby' : 'Loaded counts'}</caption><thead role="rowgroup"><tr role="row">${labels.map(label => `<th scope="col" role="columnheader">${label}</th>`).join('')}</tr></thead><tbody role="rowgroup">${rows.map(row =>
+        `<tr role="row" data-snapshot-key="${_logSnapshotKey(this,row)}">${[this._formatUi().pointLabel(row.ts) || '—' , row.errors, row.warnings, row.total].map((value, i) => `<td role="cell" data-label="${labels[i]}">${_esc(value)}${i === 0 ? `<details data-log-disclosure-key="snapshot-time-${_logSnapshotKey(this,row)}"><summary>${pl ? 'Dokładny czas' : 'Exact time'}</summary><p>${_esc(row.ts)}</p></details>` : ''}</td>`).join('')}</tr>`).join('')}</tbody></table>` :
+        `<p>${pl ? 'Nie ma jeszcze wczytanych liczb.' : 'No counts loaded yet.'}</p>`}
     </section>`;
   }
 
@@ -4439,7 +4409,7 @@ ${headerTitle}
 LOG_LAYOUT_API.registerCardOnce(window, 'ha-log-email', HALogEmail, { type: 'ha-log-email', name: 'Log Email Summary', description: 'Email digest of HA errors and warnings', preview: false });
 
 window.customElements.whenDefined('ha-log-email').then(() => {
-  console.log('[ha-log-email] v4.10.3 registered');
+  console.log('[ha-log-email] v4.10.4 registered');
 });
 
 // Visual editor: Home Assistant's own form with the shared layout schema
@@ -4491,7 +4461,7 @@ class HaLogEmailEditor extends HTMLElement {
       this.shadowRoot.append(form);
     }
     const labels = { ...LOG_LAYOUT_API.editorLabels(language),
-      email_recipient: language === 'pl' ? 'Odbiorca e-mail (puste = ustawienie centralne)' : 'Email recipient (empty = central setting)' };
+      email_recipient: language === 'pl' ? 'Odbiorca e-mail (puste = odbiorca z HA Tools Email)' : 'Email recipient (empty = the HA Tools Email recipient)' };
     form.hass = this._hass;
     form.data = this._formData();
     form.schema = this._schema(language);

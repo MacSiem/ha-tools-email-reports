@@ -8,7 +8,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sourceNames = ['ha-energy-email.js', 'ha-log-email.js', 'ha-smart-reports.js'];
 const outputPath = path.join(root, 'ha-tools-email-reports.js');
 const manifestPath = path.join(root, 'generated-sources.json');
-const footer = `\nconsole.info('%c HA Tools — Email & Reports %c v4.10.3 — Log Email + Smart Reports (+ Energy Email compatibility)',
+// The served file is minified with this exact esbuild (a different version can emit different bytes),
+// as in Smart Reports and Energy Optimizer. HACS downloads only this one file (content_in_root).
+const ESBUILD_VERSION = '0.25.12';
+const footer = `\nconsole.info('%c HA Tools — Email & Reports %c v4.10.4 — Log Email + Smart Reports (+ Energy Email compatibility)',
   'background:#3b82f6;color:#fff;font-weight:bold;padding:2px 6px;border-radius:4px 0 0 4px;',
   'background:#e0f2fe;color:#1e40af;font-weight:bold;padding:2px 6px;border-radius:0 4px 4px 0;');\n`;
 
@@ -73,21 +76,55 @@ export function withoutCardLayout(name, contents, block) {
   return contents.slice(0, at) + contents.slice(at + block.length);
 }
 
-export function buildBundle() {
+// Shared helpers that no card in the bundle calls. The sources keep them, equal to shared/* and to the
+// standalone Smart Reports; the served file leaves them out. A helper that gets a caller stops the build.
+const UNUSED = { 'ha-log-email.js': ['createHaToolsMailPresentation'], 'ha-smart-reports.js': ['energyTariffProfileV3'] };
+function withoutUnused(name, contents) {
+  return (UNUSED[name] || []).reduce((text, helper) => {
+    const start = text.indexOf(`\nfunction ${helper}(`), end = text.indexOf('\n}\n', start);
+    if (start < 0 || end < 0 || text.split(new RegExp(`\\b${helper}\\b`, 'u')).length !== 2) throw new Error(`${helper} in ${name} is missing or used: update UNUSED in scripts/build-bundle.mjs`);
+    return text.slice(0, start) + text.slice(end + 2);
+  }, contents);
+}
+
+// The readable bundle: every source whole, except the shared card layout copy. `--readable` prints it.
+export function buildReadable() {
+  return assemble((name, contents) => contents);
+}
+
+function assemble(prepare) {
   const sources = loadSources();
   const block = cardLayoutBlock();
   const provenance = sources.map(({ name, entry }) => ` * ${name} — ${entry.owner}/${entry.path} v${entry.version} sha256:${entry.sha256}`).join('\n');
-  const header = `/* GENERATED FILE — DO NOT EDIT\n * HA Tools Email Reports bundle v4.10.3\n${provenance}\n */\n`;
-  const body = sources.map(({ name, contents }) => withoutCardLayout(name, contents, block)).join('\n');
+  const header = `/* GENERATED FILE — DO NOT EDIT\n * HA Tools Email Reports bundle v4.10.4\n${provenance}\n */\n`;
+  const body = sources.map(({ name, contents }) => prepare(name, withoutCardLayout(name, contents, block))).join('\n');
   const bundle = `${header}(function() {\n${block}${body}\n})();\n${footer}`;
   if (bundle.split(layoutMarker).length !== 2 || bundle.split('function createCardLayoutV1(').length !== 2) throw new Error('the bundle must hold exactly one card layout block');
   if (bundle.split(`SHA256 ${pinnedLayoutSha256}\n${layoutMarker}\n`).length !== 2) throw new Error('the bundle card layout block must carry the pinned module hash');
   return bundle;
 }
 
+// The served file. Property names, strings, element names, CSS and events stay as written, and keepNames
+// keeps function and class names, so errors in the browser console still name the failing function.
+// The header (release version, source hashes) and the version line in the console stay readable.
+export async function buildBundle() {
+  const readable = assemble(withoutUnused);
+  const { default: esbuild } = await import('esbuild');
+  if (esbuild.version !== ESBUILD_VERSION) throw new Error(`esbuild ${esbuild.version} found, ${ESBUILD_VERSION} pinned: run npm ci`);
+  const split = readable.indexOf('*/\n') + 3;
+  const header = readable.slice(0, split).replace(' */\n', ` * Minified by scripts/build-bundle.mjs with esbuild ${ESBUILD_VERSION}; readable code: the files above.\n */\n`);
+  const { code } = esbuild.transformSync(readable.slice(split, -footer.length), {
+    loader: 'js', charset: 'utf8', legalComments: 'none',
+    minifyWhitespace: true, minifySyntax: true, minifyIdentifiers: true, keepNames: true,
+  });
+  // The arrow function keeps esbuild's own helpers out of the page's scope.
+  return `${header}(()=>{${code.trimEnd()}})();\n${footer}`;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) try {
-  const expected = buildBundle();
-  if (process.argv.includes('--check')) {
+  const expected = process.argv.includes('--readable') ? buildReadable() : await buildBundle();
+  if (process.argv.includes('--readable')) process.stdout.write(expected);
+  else if (process.argv.includes('--check')) {
     const current = fs.readFileSync(outputPath, 'utf8');
     if (current !== expected) {
       console.error('bundle parity mismatch: run node scripts/build-bundle.mjs');

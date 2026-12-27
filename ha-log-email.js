@@ -2229,7 +2229,7 @@ pre {
 .log-time { color: var(--bento-text-muted); font-feature-settings: "tnum" 1; flex-shrink: 0; font-family: "JetBrains Mono", monospace; }
 .log-domain {
   font-weight: 700; flex-shrink: 1; min-width: 0; max-width: 100%;
-  overflow: hidden; text-overflow: ellipsis; word-break: break-all;
+  overflow: visible; text-overflow: clip; word-break: normal; overflow-wrap: anywhere;
 }
 
 .log-msg {
@@ -3248,7 +3248,7 @@ class HALogEmail extends HTMLElement {
       const link = pl ? '<b><a href="/config/integrations/integration/ha_tools_email">Ustawieniach \u2192 Urz\u0105dzenia oraz us\u0142ugi \u2192 HA Tools Email \u2192 Konfiguruj</a></b>' : '<b><a href="/config/integrations/integration/ha_tools_email">Settings \u2192 Devices &amp; services \u2192 HA Tools Email \u2192 Configure</a></b>';
       return '<div class="smtp-section' + (unset || stopped ? ' smtp-missing' : '') + '">' +
         '<div class="smtp-header">' +
-          '<span class="smtp-icon">\u2709\uFE0F</span>' +
+          '<ha-icon class="smtp-icon" icon="mdi:email-outline" aria-hidden="true"></ha-icon>' +
           '<div>' +
             '<div class="smtp-title">' + (stopped ? (pl ? 'HA Tools Email nie działa' : 'HA Tools Email is not running') : unset ? (pl ? 'Poczta nie jest skonfigurowana' : 'Mail is not set up') : (pl ? 'HA Tools Email dostępne' : 'HA Tools Email available')) + '</div>' +
             '<div class="smtp-sub">' + (stopped ? (pl ? 'Przeładuj ją, włącz lub dodaj ponownie: <b><a href="/config/integrations/integration/ha_tools_email">Ustawienia → Urządzenia oraz usługi → HA Tools Email</a></b>' : 'Reload it, turn it on or add it again: <b><a href="/config/integrations/integration/ha_tools_email">Settings → Devices &amp; services → HA Tools Email</a></b>') : (unset ? (pl ? 'Ustaw serwer poczty w ' : 'Set up the mail server in ') : (pl ? 'Ustawienia poczty zmienisz w ' : 'Change the mail settings in ')) + link + (unset ? (pl ? ', zanim wyślesz raport.' : ' before you send a report.') : '')) + '</div>' +
@@ -3256,7 +3256,7 @@ class HALogEmail extends HTMLElement {
         '</div>' +
         '<div class="smtp-actions">' +
           '<button class="send-btn" id="btn-smtp-test" aria-label="' + (this._lang === 'pl' ? 'Wyślij email testowy' : 'Send test email') + '" style="width:auto;padding:8px 16px" ' + (this._emailRequest || !this._emailAllowed() || unset ? 'disabled' : '') + '>' +
-            (this._smtpTesting ? (this._lang === 'pl' ? '\u23F3 Wysyłam...' : '\u23F3 Sending...') : (this._lang === 'pl' ? '\u{1F4E8} Wyślij test' : '\u{1F4E8} Send test')) +
+            (this._smtpTesting ? (this._lang === 'pl' ? 'Wysyłam...' : 'Sending...') : (this._lang === 'pl' ? 'Wyślij test' : 'Send test')) +
           '</button>' +
           statusBadge +
         '</div>' +
@@ -3523,17 +3523,14 @@ class HALogEmail extends HTMLElement {
       <div class="server-schedule-actions"><button type="button" id="schedule-refresh" ${m.reading || m.writing ? 'disabled' : ''}>${tr('Odśwież harmonogramy', 'Refresh schedules')}</button>
       <button type="button" id="schedule-new" ${!busy && ['success', 'no_data'].includes(m.status.state) ? '' : 'disabled'}>${tr('Nowy harmonogram', 'New schedule')}</button></div>
       <p>${tr('Godzina wysyłki dotyczy strefy czasowej Home Assistant, chyba że harmonogram ma własną. Przy zmianie czasu godzina, której nie ma, przesuwa się o godzinę do przodu, a powtórzona wysyła raz. Dzień 29–31 w krótszym miesiącu oznacza ostatni dzień miesiąca.', 'The send time uses the Home Assistant time zone unless the schedule has its own. When clocks change, a time that does not exist moves one hour forward, and a repeated time sends once. Day 29–31 in a shorter month means the last day of the month.')}</p>
-      <div class="server-schedule-list">${shown.map(([row, i]) => `<article class="schedule-card"><h4>${_esc(cadence(row.cadence))} — ${_esc(row.time)}</h4>
-        <p>${row.enabled ? tr('Włączony', 'Enabled') : tr('Wyłączony', 'Disabled')} · ${tr('Strefa czasowa', 'Time zone')}: ${_esc(row.effective_timezone || row.timezone || tr('Brak danych', 'No data'))}</p>
-            ${row.cadence === 'weekly' ? `<p>${tr('Dzień tygodnia', 'Weekday')}: ${_esc(days[row.weekday ?? 0])}</p>` : ''}
-        ${row.cadence === 'monthly' ? `<p>${tr('Dzień miesiąca', 'Day of month')}: ${_esc(row.month_day ?? 1)}</p>` : ''}
+      <div class="server-schedule-list">${shown.map(([row, i]) => `<article class="schedule-card schedule-compact"><h4>${_esc(cadence(row.cadence))} — ${_esc(row.time)}${row.cadence === 'weekly' ? ` · ${_esc(days[row.weekday ?? 0])}` : row.cadence === 'monthly' ? ` · ${_esc(row.month_day ?? 1)}` : ''}</h4>
         <p>${tr('Następna wysyłka', 'Next send')}: ${(markup => `<span data-schedule-next-fire="${i}" data-markup="${_esc(markup)}">${markup}</span>`)(this._nextFireMarkup(row))}</p>
-        <details data-log-disclosure-key="next-${_esc(row.id)}"><summary>${tr('Szczegóły terminu', 'Time details')}</summary>
+        <div class="schedule-compact-actions"><details data-log-disclosure-key="next-${_esc(row.id)}"><summary>${tr('Szczegóły terminu', 'Time details')}</summary>
           <p>${tr('Strefa czasowa', 'Time zone')}: ${_esc(row.effective_timezone || row.timezone || tr('Brak danych', 'No data'))}</p>
           <p>ID: <code>${_esc(row.id)}</code></p>
           <p>${tr('Dokładny czas (UTC)', 'Exact time (UTC)')}: ${_esc(row.next_fire || tr('Brak danych', 'No data'))}</p>
-          <p>${tr('Strefa czasowa harmonogramu', 'Schedule time zone')}: ${_esc(row.effective_timezone || tr('Brak danych', 'No data'))}</p></details>
-        <button type="button" id="schedule-edit-${i}" data-schedule-edit="${i}" ${editable ? '' : 'disabled'}>${tr('Edytuj', 'Edit')}</button></article>`).join('')}</div>
+          </details>
+        <button type="button" id="schedule-edit-${i}" data-schedule-edit="${i}" ${editable ? '' : 'disabled'}>${tr('Edytuj', 'Edit')}</button></div></article>`).join('')}</div>
       ${logRows.length > LOG_SCHEDULE_PAGE ? `<div class="server-schedule-actions server-schedule-more"><p role="status" data-schedule-count>${tr('Pokazano', 'Shown')} ${shown.length} ${tr('z', 'of')} ${logRows.length}</p>${shown.length < logRows.length ? `<button type="button" id="schedule-more">${tr('Pokaż więcej', 'Show more')}</button>` : ''}</div>` : ''}
       ${!logRows.length && ['success', 'no_data'].includes(m.status.state) ? `<p>${tr('Nie masz jeszcze harmonogramów. Utwórz pierwszy przyciskiem „Nowy harmonogram”.', 'You have no schedules yet. Create the first one with “New schedule”.')}</p>` : ''}${editor}${preview}
       <details class="schedule-legacy" data-log-disclosure-key="legacy" ${['daily', 'weekly'].some(c => this._hass?.states?.['automation.ha_tools_log_email_' + c]?.state === 'on') ? 'open' : ''}><summary>${tr('Starsze automatyzacje', 'Older automations')}</summary>
@@ -3836,7 +3833,7 @@ class HALogEmail extends HTMLElement {
             ${this._lang === 'pl' ? 'Skopiuj poniższą automatyzację do <code>automations.yaml</code> aby otrzymywać powiadomienie przy każdym nowym błędzie w dzienniku Home Assistant.' : 'Copy the automation below into <code>automations.yaml</code> to get a notification for every new error in the Home Assistant log.'}
           </p>
           <details style="margin-top:8px">
-            <summary style="cursor:pointer;font-weight:600;font-size:12px;color:var(--bento-primary)">${this._lang === 'pl' ? 'Pokaż YAML automatyzacji' : 'Show automation YAML'}</summary>
+            <summary style="cursor:pointer;font-weight:600;font-size:12px;color:var(--log-email-link)">${this._lang === 'pl' ? 'Pokaż YAML automatyzacji' : 'Show automation YAML'}</summary>
             <pre style="background:#1e293b;color:#e2e8f0;padding:12px;border-radius:8px;font-size:11px;overflow-x:auto;line-height:1.5;margin-top:8px">alias: "Log Email - Instant Error Alert"
 description: "${this._lang === 'pl' ? 'Powiadomienie o nowym błędzie w dzienniku' : 'Notification about a new error in the log'}"
 trigger:
@@ -3941,7 +3938,7 @@ max: 3</pre>
         .log-entry { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 6px; padding: 8px; border-radius: var(--bento-radius-sm); margin-bottom: 4px; font-size: 12px; min-width: 0; overflow: hidden; }
 
         .log-time { color: var(--bento-text-muted); flex-shrink: 0; }
-        .log-domain { font-weight: 600; flex-shrink: 1; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; word-break: break-all; }
+        .log-domain { font-weight: 600; flex-shrink: 1; min-width: 0; max-width: 100%; overflow: visible; text-overflow: clip; word-break: normal; overflow-wrap: anywhere; }
 
         .log-msg { color: var(--bento-text-secondary); flex-basis: 100%; word-break: break-word; overflow-wrap: anywhere; white-space: pre-wrap; min-width: 0; }
 
@@ -3996,7 +3993,7 @@ max: 3</pre>
           .card { overflow: hidden; }
           .content { overflow: hidden; padding: 12px; }
           .log-entry { flex-wrap: wrap; gap: 2px 6px; }
-          .log-domain { max-width: 60%; font-size: 11px; }
+          .log-domain { max-width: 100%; font-size: 11px; }
           .log-msg { flex-basis: 100%; max-width: 100%; overflow-wrap: anywhere; font-size: 11px; }
 
           .send-grid { grid-template-columns: 1fr; }
@@ -4067,8 +4064,8 @@ max: 3</pre>
 .log-model-counts { font-weight: 600; }
 @container log-email-card (max-width: 499px) {
   .send-grid { grid-template-columns: minmax(0, 1fr); }
-  .card .tabs { flex-wrap: nowrap; overflow-x: auto; }
-  .card .tab-btn { flex: 0 0 auto; white-space: nowrap; font-size: 14px !important; }
+  .card .tabs { flex-wrap: nowrap !important; overflow-x: auto !important; overflow-y: hidden !important; }
+  .card .tab-btn { flex: 0 0 auto !important; white-space: nowrap; font-size: 14px !important; }
   .send-card { min-width: 0; overflow-wrap: anywhere; }
   .history-records, .history-records tbody, .history-records tr, .history-records td { display: block; width: auto; }
   .history-records thead { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
@@ -4090,6 +4087,11 @@ ${createUiV3({ language: this._lang }).css}
 ${_LOG_RECORD_CSS}
 .server-schedules { min-width: 0; overflow-wrap: anywhere; }
 .server-schedules h3, .server-schedules h4 { margin: 12px 0 8px; }
+.schedule-compact h4 { margin: 0 0 4px; }
+.schedule-compact > p { margin: 0; line-height: 1.4; }
+.schedule-compact-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.schedule-compact-actions details { flex: 1 1 130px; min-width: 0; }
+.schedule-compact-actions summary { color: var(--log-email-link); }
 .server-schedule-list, .server-schedule-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .server-schedule-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .server-schedule-more { align-items: center; margin-block: 12px; }
@@ -4148,13 +4150,18 @@ ${headerTitle}
       this.shadowRoot.querySelector('.donate-section[data-source="own-card"]')?.remove();
     });
 
-    // Restore tabs scroll position
-    if (this._tabsScrollLeft) {
-      requestAnimationFrame(() => {
-        const tabsEl = this.shadowRoot.querySelector('.tabs');
-        if (tabsEl) tabsEl.scrollLeft = this._tabsScrollLeft;
-      });
-    }
+    // Keep the selected tab visible after pointer, keyboard and programmatic navigation.
+    requestAnimationFrame(() => {
+      const tabsEl = this.shadowRoot.querySelector('.tabs');
+      const selected = tabsEl?.querySelector('[aria-selected="true"]');
+      if (!tabsEl || !selected) return;
+      tabsEl.scrollLeft = this._tabsScrollLeft || 0;
+      const left = selected.offsetLeft - tabsEl.offsetLeft;
+      if (left < tabsEl.scrollLeft) tabsEl.scrollLeft = left;
+      else if (left + selected.offsetWidth > tabsEl.scrollLeft + tabsEl.clientWidth)
+        tabsEl.scrollLeft = left + selected.offsetWidth - tabsEl.clientWidth;
+      this._tabsScrollLeft = tabsEl.scrollLeft;
+    });
 
     // Bind events
     this.shadowRoot.querySelectorAll('.tab-btn').forEach(el => {

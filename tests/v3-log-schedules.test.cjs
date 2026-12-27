@@ -291,3 +291,18 @@ for (const bundle of [false, true]) for (const scenario of ['complete', 'empty',
   assert.equal(f.card._serverSchedules.model().previewStatus.state, complete ? 'success' : 'partial');
   assert.equal(f.services.length, 0);
 });
+
+for (const bundle of [false, true]) test(`compact schedule retains its details and keyboard tabs (${bundle ? 'bundle' : 'source'})`, async t => {
+  const f = await fixture(t, { bundle }); await f.open();
+  const card = f.root.querySelector('.schedule-compact');
+  assert.match(card.querySelector('h4').textContent, /Weekly.*08:30.*Monday/);
+  assert.match(card.querySelector(':scope > p').textContent, /Disabled/);
+  const details = card.querySelector('details'); assert.equal(details.open, false);
+  assert.match(details.textContent, /Europe\/Warsaw/); assert.equal((details.textContent.match(/Europe\/Warsaw/g) || []).length, 1);
+  assert.ok(card.querySelector('[data-schedule-edit]'));
+  const schedule = f.root.getElementById('log-tab-schedule'); schedule.focus();
+  schedule.dispatchEvent(new f.window.KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+  assert.equal(f.root.activeElement.id, 'log-tab-history');
+  assert.equal(f.root.activeElement.getAttribute('aria-selected'), 'true');
+  assert.deepEqual(f.services, []);
+});

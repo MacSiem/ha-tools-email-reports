@@ -622,11 +622,42 @@ for (const source of SOURCES) test(`${source}: pending alerts survive changing b
   await card._pollForNewErrors();
   assert.equal(attempts.length, 6);
   assert.equal(delivered.size, 5);
-  assert.equal(attempts[1].notification_id, attempts[3].notification_id, 'retry uses the same event id');
+  assert.equal(attempts[1].notification_id, attempts[4].notification_id, 'retry uses the same event id');
   assert.ok([...delivered.values()].some(message => message.includes('**d**')));
   assert.ok([...delivered.values()].some(message => message.includes('**e**')));
   await card._pollForNewErrors();
   assert.equal(attempts.length, 6);
+});
+
+for (const source of SOURCES) test(`${source}: failed alerts rotate, expire and have bounded retention`, async t => {
+  const window = page(t, source), { hass } = makeHass({ logs: [] });
+  window.console.warn = () => {};
+  const card = mount(window, { type: 'custom:ha-log-email' }, hass);
+  await settle();
+  let now = Date.now(); window.Date.now = () => now;
+  const errors = ['a', 'b', 'c', 'd'].map(name => ({ name, message: [name], level: 'ERROR', timestamp: now / 1000 - 1, first_occurred: now / 1000 - 1 }));
+  let logs = errors;
+  const attempts = [];
+  hass.callWS = async request => request.type === 'system_log/list' ? logs : [];
+  hass.callService = async (domain, service, data) => {
+    attempts.push(plain(data));
+    if (!data.message.includes('**d**')) throw Error('rejected');
+  };
+  await card._pollForNewErrors();
+  assert.equal(attempts.length, 3);
+  await card._pollForNewErrors();
+  assert.equal(attempts.length, 6, 'each read attempts at most three');
+  assert.ok(attempts.slice(3).some(data => data.message.includes('**d**')), 'later event passes repeated failures');
+  now += 3600001; logs = [];
+  await card._pollForNewErrors();
+  assert.equal(card._pendingErrors.size, 0, 'old failures expire even when absent from subsequent batches');
+  assert.equal(attempts.length, 6);
+  logs = Array.from({ length: 1200 }, (_, i) => ({ name: `overflow-${i}`, message: ['error'], level: 'ERROR', timestamp: now / 1000, first_occurred: now / 1000 }));
+  await card._pollForNewErrors();
+  assert.equal(card._pendingErrors.size, 1000, 'queue has a fixed upper bound during an outage');
+  now += 3600001; logs = [];
+  await card._pollForNewErrors();
+  assert.equal(card._pendingErrors.size, 0, 'bounded backlog also expires');
 });
 
 for (const source of SOURCES) for (const boundary of ['account', 'detached']) test(`${source}: pending alerts stop after ${boundary}`, async t => {

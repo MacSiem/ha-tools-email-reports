@@ -3031,14 +3031,18 @@ class HALogEmail extends HTMLElement {
       if (!Array.isArray(logs)) return;
       const now = Date.now();
       const h1 = 60 * 60 * 1000;
-      const recentErrors = logs
-        .filter(e => (e.level === 'ERROR' || e.level === 'CRITICAL') && e.timestamp && (now - e.timestamp * 1000) < h1);
+      const recent = e => Number.isFinite(e.timestamp) && e.timestamp * 1000 <= now && now - e.timestamp * 1000 < h1;
+      const recentErrors = logs.filter(e => (e.level === 'ERROR' || e.level === 'CRITICAL') && recent(e));
+      // A stalled service must not retain old records or an unbounded queue.
+      for (const [key, error] of this._pendingErrors) {
+        if (!recent(error)) this._pendingErrors.delete(key);
+      }
       const seen = new Set(recentErrors.map(logErrorKey));
       // Retain already delivered keys while present; pending records survive changing batches.
       this._lastErrorKeys = new Set([...this._lastErrorKeys].filter(key => seen.has(key)));
       for (const error of recentErrors) {
         const key = logErrorKey(error);
-        if (!this._lastErrorKeys.has(key) && !this._pendingErrors.has(key)) this._pendingErrors.set(key, error);
+        if (this._pendingErrors.size < 1000 && !this._lastErrorKeys.has(key) && !this._pendingErrors.has(key)) this._pendingErrors.set(key, error);
       }
       this._lastErrorCount = recentErrors.length;
       if (this._pendingErrors.size) {
@@ -3046,7 +3050,11 @@ class HALogEmail extends HTMLElement {
         for (const [key, error] of [...this._pendingErrors].slice(0, 3)) {
           if (!current()) return;
           const notificationId = logNotificationId(error);
-          if (logNotificationsInFlight.has(notificationId)) continue;
+          if (logNotificationsInFlight.has(notificationId)) {
+            this._pendingErrors.delete(key);
+            this._pendingErrors.set(key, error);
+            continue;
+          }
           if (!logNotifiedIds.has(notificationId)) {
             logNotificationsInFlight.add(notificationId);
             try {
@@ -3059,6 +3067,9 @@ class HALogEmail extends HTMLElement {
               if (logNotifiedIds.size > 200) logNotifiedIds.delete(logNotifiedIds.values().next().value);
             } catch(notifErr) {
               console.warn('[ha-log-email] Could not create notification:', notifErr);
+              if (!current()) return;
+              this._pendingErrors.delete(key);
+              this._pendingErrors.set(key, error);
               continue;
             } finally {
               logNotificationsInFlight.delete(notificationId);

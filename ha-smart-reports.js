@@ -1340,7 +1340,7 @@ function createTariffHostV3({ card, kind, createModel, legacyProfile, createSett
     return date ? date.getTime() : null;
   }
 
-  // BEGIN HA TOOLS EXPORT V3 source-sha256=bae4197cb254a7e24affbf90f029833127c5ba09b5b96f876a6fd8112f816a3d
+  // BEGIN HA TOOLS EXPORT V3 source-sha256=0662ebf33add1fd876285633fba36331334ee418b5f6e69c318127855a60f4cb
 /**
  * W6 export dialog. Pure ES module; vendor this factory INSIDE each consumer's
  * own IIFE (remove only the `export` keyword). Never attach it to window.
@@ -1398,7 +1398,7 @@ function createExportDialog(options) {
   const doc = root.ownerDocument;
   const mime = { json: 'application/json;charset=utf-8', csv: 'text/csv;charset=utf-8', txt: 'text/plain;charset=utf-8', yaml: 'application/yaml;charset=utf-8' };
   const copy = {
-    en: { title: 'Export', filename: 'Filename', format: 'Format', private: 'Include reviewed private fields (this export only)', included: 'Included in the file', excluded: 'Excluded from the file', source: 'Source and limits', preview: 'Exact file content', save: 'Save', refresh: 'Refresh preview', cancel: 'Cancel', busy: 'Building preview… Save waits for confirmed bytes.', changed: 'Choices changed. Refresh preview before Save.', context: 'Source or access changed. Review the source and refresh preview.', unavailable: 'Source unavailable or unconfirmed. Reconnect or confirm the source, then refresh.', invalidFormat: 'Choose an allowed format: JSON, CSV, TXT or YAML as offered.', invalidName: 'Use a basename of 1–128 characters: no paths, control characters, reserved names or leading/trailing spaces.', extension: 'Filename must end with the selected extension. Edit the filename, then refresh.', timeout: 'Preview exceeded 10 seconds. Check the source and explicitly refresh.', buildError: 'Could not build a confirmed preview. Check the source and refresh.', unconfirmed: 'Bytes or source metadata are unconfirmed. Confirm the source and refresh.', noData: 'No confirmed file content. Select available data and refresh.', saving: 'Handing off the confirmed preview… Wait for the adapter result.', initiated: 'Download initiated. Saving to the filesystem is not confirmed. Refresh only for a new export intent.', saved: 'Save confirmed by the download adapter.', unknown: 'Download result unconfirmed. Check the previous attempt before explicitly refreshing for a new export intent.' },
+    en: { title: 'Export', filename: 'Filename', format: 'Format', private: 'Include reviewed private fields (this export only)', included: 'Included in the file', excluded: 'Excluded from the file', source: 'Source and limits', preview: 'Exact file content', save: 'Save', refresh: 'Refresh preview', cancel: 'Cancel', busy: 'Building preview… Save waits for confirmed bytes.', changed: 'Choices changed. Refresh preview before Save.', context: 'Source or access changed. Review the source and refresh preview.', unavailable: 'Source unavailable or unconfirmed. Reconnect or confirm the source, then refresh.', invalidFormat: 'Choose an allowed format: JSON, CSV, TXT or YAML as offered.', invalidName: 'Use a basename of 1–128 characters: no paths, control characters, reserved names or leading/trailing spaces.', extension: 'Filename must end with the selected extension. Edit the filename, then refresh.', timeout: 'Preview exceeded 10 seconds. Check the source and explicitly refresh.', buildError: 'Could not build a confirmed preview. Check the source and refresh.', unconfirmed: 'The content or the source description is unconfirmed. Confirm the source and refresh.', noData: 'No confirmed file content. Select available data and refresh.', saving: 'Handing off the confirmed preview… Wait for the adapter result.', initiated: 'Download initiated. Saving to the filesystem is not confirmed. Refresh only for a new export intent.', saved: 'Save confirmed by the download adapter.', unknown: 'Download result unconfirmed. Check the previous attempt before explicitly refreshing for a new export intent.' },
     pl: { title: 'Eksport', filename: 'Nazwa pliku', format: 'Format', private: 'Dołącz sprawdzone pola prywatne (tylko ten eksport)', included: 'W pliku jest', excluded: 'W pliku nie ma', source: 'Źródło i ograniczenia', preview: 'Dokładna zawartość pliku', save: 'Zapisz', refresh: 'Odśwież podgląd', cancel: 'Anuluj', busy: 'Przygotowywanie podglądu… Zapis wymaga potwierdzonej zawartości.', changed: 'Wybór zmieniony. Odśwież podgląd przed zapisem.', context: 'Źródło lub uprawnienia zmienione. Sprawdź źródło i odśwież podgląd.', unavailable: 'Źródło niedostępne lub niepotwierdzone. Połącz lub potwierdź źródło i odśwież.', invalidFormat: 'Wybierz dostępny format: JSON, CSV, TXT lub YAML z listy.', invalidName: 'Użyj nazwy pliku o długości 1–128 znaków: bez ścieżek, znaków sterujących, nazw zastrzeżonych i skrajnych spacji.', extension: 'Nazwa pliku musi mieć rozszerzenie wybranego formatu. Popraw nazwę i odśwież.', timeout: 'Podgląd przekroczył 10 sekund. Sprawdź źródło i jawnie odśwież.', buildError: 'Nie udało się przygotować potwierdzonego podglądu. Sprawdź źródło i odśwież.', unconfirmed: 'Zawartość lub opis źródła niepotwierdzony. Potwierdź źródło i odśwież.', noData: 'Brak potwierdzonej zawartości pliku. Wybierz dostępne dane i odśwież.', saving: 'Przekazywanie potwierdzonego podglądu… Poczekaj na wynik zapisu.', initiated: 'Pobieranie rozpoczęte. Zapis na dysku nie jest potwierdzony. Odśwież tylko dla nowej próby eksportu.', saved: 'Adapter pobierania potwierdził zapis.', unknown: 'Wynik pobierania niepotwierdzony. Sprawdź poprzednią próbę przed jawnym odświeżeniem dla nowego eksportu.' },
   };
   const css = `
@@ -7040,9 +7040,13 @@ background:var(--hat-l-bg);border:var(--hat-l-border);border-radius:var(--hat-l-
       const heading=document.createElement('h2');heading.textContent=surfaceName;section.append(heading);
       const ready=['ready','partial','no_data'].includes(state.status),snapshot=calendar?state.snapshot:null;
       // 4.4.3 (SR-6): a refusal, a failed read and missing data each have their own words; none of them shows a number.
-      const denied=state.status==='permission_denied'||this._isDenied(state.error),failed=!denied&&(state.status==='error'||state.status==='unavailable'&&calendar);
-      const emptyText=['idle','loading'].includes(state.status)?t('Loading…','Wczytywanie…'):denied?t('No access','Brak dostępu'):failed?t('Couldn’t load data','Nie udało się wczytać danych'):t('No data','Brak danych');
-      const emptyTip=denied?this._deniedText(calendar?'calendar':'energy'):failed?`${emptyText}. ${t('Try again in a moment.','Spróbuj ponownie za chwilę.')}`:'';
+      // Compact and Tile keep a refusal while the same account reads the same report again.
+      const wait=/idle|loading/.test(state.status),who=calendar+this._measurementBinding?.user,held=this._no||={};
+      const denied=held[who]=wait&&held[who]&&this._config.variant!=='button'||state.status==='permission_denied'||this._isDenied(state.error),failed=!denied&&(state.status==='error'||state.status==='unavailable'&&calendar);
+      const emptyText=denied?t('No access','Brak dostępu'):wait?t('Loading…','Wczytywanie…'):failed?t('Couldn’t load data','Nie udało się wczytać danych'):t('No data','Brak danych');
+      // Waiting does not bring a missing calendar report back; the way out is the other report.
+      const failedHint=calendar?t('The calendar report is unavailable. Open the report and choose Selected statistics.','Raport kalendarzowy jest niedostępny. Otwórz raport i wybierz „Wybrane statystyki”.'):t('Try again in a moment.','Spróbuj ponownie za chwilę.');
+      const emptyTip=denied?this._deniedText(calendar?'calendar':'energy'):failed?`${emptyText}. ${failedHint}`:'';
       const period=snapshot?.period||state.period||{};
       const number=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&v.trim()!==''&&Number.isFinite(Number(v))?Number(v):null;
       const format=(v,unit)=>{const n=number(v);return n===null?'—':`${n!==0&&Math.abs(n)<0.01?this._formatReportChange(n).replace(/^\+/,''):this._formatNumber(n,2)}${unit?' '+unit:''}`;};
@@ -7081,7 +7085,7 @@ background:var(--hat-l-bg);border:var(--hat-l-border);border-radius:var(--hat-l-
         container.replaceChildren();this._syncVariantChrome();this._renderButtonV44();return;
       }
       const status=document.createElement('p');status.className='smart-simple-status';status.setAttribute('role','status');
-      status.textContent=ready?periodText+(state.status==='no_data'?` · ${emptyText}`:''):['idle','loading'].includes(state.status)?t('Loading report…','Wczytywanie raportu…'):emptyTip?emptyText:t('Report data unavailable','Dane raportu niedostępne');section.append(status);
+      status.textContent=ready?periodText+(state.status==='no_data'?` · ${emptyText}`:''):emptyTip?emptyText:wait?t('Loading report…','Wczytywanie raportu…'):t('Report data unavailable','Dane raportu niedostępne');section.append(status);
       const primary=document.createElement('strong');primary.dataset.smartImport='';primary.textContent=format(energy,'kWh');section.append(primary);
       const costLine=document.createElement('span');costLine.dataset.smartCost='';costLine.textContent=number(cost)===null?this._t('Cost unavailable'):`${calendar?t('Period cost','Koszt okresu'):this._t(state.cost?.method==='flat_rate_estimate'?'Estimated cost':'Actual cost')}: ${format(cost,currency)}`;
       if(this._config.variant==='tile'){
@@ -7091,7 +7095,7 @@ background:var(--hat-l-bg);border:var(--hat-l-border);border-radius:var(--hat-l-
         let tone=ready&&(number(energy)!==null||number(cost)!==null)?'ok':'idle';
         let tooltip=`${periodText}: ${[format(energy,'kWh'),number(cost)===null?'':format(cost,currency)].filter(Boolean).join(' · ')}`;
         // When the own reading has no total, show today's HA Tools Email energy, as the button does.
-        const index=smartEnergyEntitiesV44(this._hass),line=number(energy)===null&&index?.any?smartEntitySummaryV44(this._hass,index):null;
+        const index=smartEnergyEntitiesV44(this._hass),line=!denied&&number(energy)===null&&index?.any?smartEntitySummaryV44(this._hass,index):null;
         this._tileEntityKeyV44=line?this._entityStateKeyV44(index):undefined;
         if(line&&line.state!=='idle'&&line.kwhText){lead=line.kwhText;rest=line.costText;tone=line.state;tooltip=`${this._t('Today')}: ${[line.value,line.secondary].filter(Boolean).join(' · ')} · HA Tools Email`;}
         // A narrow tile keeps only the kWh part; the cost is a separate part, so the text is never cut.
@@ -7104,14 +7108,14 @@ background:var(--hat-l-bg);border:var(--hat-l-border);border-radius:var(--hat-l-
       }
       else{
         // 4.4.0: without its own total the compact headline shows today's HA Tools Email values, labelled as today.
-        const index=this._config.variant==='compact'?smartEnergyEntitiesV44(this._hass):null,line=number(energy)===null&&index?.any?smartEntitySummaryV44(this._hass,index):null;
+        const index=this._config.variant==='compact'?smartEnergyEntitiesV44(this._hass):null,line=!denied&&number(energy)===null&&index?.any?smartEntitySummaryV44(this._hass,index):null;
         this._tileEntityKeyV44=line?this._entityStateKeyV44(index):undefined;
         if(line&&line.state!=='idle'&&(line.kwhText||line.costText)){
           status.textContent=this._t('Today');primary.textContent=line.kwhText||'—';
           costLine.textContent=line.costText?`${t("Today's cost",'Koszt dzisiaj')}: ${line.costText}`:this._t('Cost unavailable');
           primary.title=`${this._t('Today')}: ${[line.value,line.secondary].filter(Boolean).join(' · ')} · HA Tools Email`;
         }
-        else if(emptyTip){primary.remove();const note=document.createElement('p');note.dataset.smartNote='';note.textContent=denied?emptyTip:t('Try again in a moment.','Spróbuj ponownie za chwilę.');section.append(note);}
+        else if(emptyTip){primary.remove();const note=document.createElement('p');note.dataset.smartNote='';note.textContent=denied?emptyTip:failedHint;section.append(note);}
         if(primary.parentNode){
         section.append(costLine);const delta=document.createElement('p');delta.dataset.smartComparison='';
         delta.textContent=comparison?`${({previous:t('vs previous','vs poprzedni okres'),same_weekday:t('vs same weekday','vs ten sam dzień tyg.'),mean7:t('vs 7-period mean','vs średnia z 7'),year_ago:t('vs year ago','vs ubiegły rok')})[comparison.kind||'previous']}: ${this._formatReportChange(number(comparison.delta))} kWh${number(comparison.percent)===null?'':` (${this._formatReportChange(number(comparison.percent))}%)`}${comparison.scope==='common_measurements'?t(' · common measurements',' · wspólne pomiary'):''}`:t('Previous period: no comparable data','Poprzedni okres: brak porównywalnych danych');section.append(delta);

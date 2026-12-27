@@ -38,7 +38,7 @@ Part of the [HA Tools](https://github.com/MacSiem) ecosystem.
 The whole bundle needs Home Assistant 2024.5.0 or newer (see [Compatibility](#compatibility)).
 
 The Smart Reports card in this bundle is the standalone Smart Reports 4.4.3
-release: the vendored `ha-smart-reports.js` is byte-identical to it, and the bundle
+release: the vendored `ha-smart-reports.js` is byte-identical to its readable source, and the bundle
 holds that file without its inline copy of the shared card layout module, which the
 bundle carries once for all cards. The [standalone repository](https://github.com/MacSiem/ha-smart-reports)
 is the primary home of that card: its README documents layouts, options, the
@@ -423,7 +423,7 @@ remote font, CDN or panel/discovery runtime dependency.
 ## Smart Reports source and bundle parity
 
 `ha-smart-reports.js` is a vendored, byte-identical copy of the standalone
-Smart Reports runtime (currently 4.4.1). In the bundle, its inline card layout
+Smart Reports runtime (currently 4.4.3). In the bundle, its inline card layout
 block is removed only after the whole file matches its pinned digest and the block
 matches the pinned shared module byte for byte; the bundle keeps one copy. `generated-sources.json` pins owner, path, version and
 SHA-256 provenance for all three inputs, and `scripts/build-bundle.mjs --check`

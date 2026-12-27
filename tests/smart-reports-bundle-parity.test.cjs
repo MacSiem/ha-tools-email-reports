@@ -91,10 +91,10 @@ test('vendored Smart Reports matches its declared source digest and optional can
   }
 });
 
-// 4.10.4: Smart Reports 4.4.3 (byte copy of src/ha-smart-reports.js at the standalone commit 110ebea) and card layout 1.0.4.
+// 4.10.4: Smart Reports 4.4.3 (byte copy of src/ha-smart-reports.js at the standalone commit 7ecc3e2) and card layout 1.0.4.
 test('manifest pins Smart Reports 4.4.3 and card layout 1.0.4 with their digests', () => {
   const digest = relative => crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, relative))).digest('hex');
-  assert.deepEqual(MANIFEST['ha-smart-reports.js'], { owner: 'MacSiem/ha-smart-reports', path: 'ha-smart-reports.js', version: '4.4.3', sha256: '432075caea69e3b6ebd157473757a42c274c846a123fc704475d5410f7683197', sourcePath: 'src/ha-smart-reports.js', sourceCommit: '110ebea8a2b3f19c59abc02679d7c6a3023d4a85' });
+  assert.deepEqual(MANIFEST['ha-smart-reports.js'], { owner: 'MacSiem/ha-smart-reports', path: 'ha-smart-reports.js', version: '4.4.3', sha256: '3d88a1063151465c6b9f9e332066a31f788b814482e2cf67bb16daf022efcb16', sourcePath: 'src/ha-smart-reports.js', sourceCommit: '7ecc3e29312dbe4e1cb565b08590a8bfd6c5b469' });
   assert.equal(digest('ha-smart-reports.js'), MANIFEST['ha-smart-reports.js'].sha256);
   assert.deepEqual(MANIFEST['ha-log-email.js'].sharedCardLayout, { path: 'shared/ha-tools-card-layout.js', version: '1.0.4', sha256: 'd20f816edec8c73720bcc5c4726f1997be417d1387d1d00f165248f4156010bd' });
   assert.equal(digest('shared/ha-tools-card-layout.js'), MANIFEST['ha-log-email.js'].sharedCardLayout.sha256);

@@ -134,8 +134,14 @@ test('replaced texts are gone from the card, their plain wording is there', () =
   assert.ok(texts.length > 150, String(texts.length));
   for (const [before, after] of texts) {
     assert.equal(["'", '"', '`'].some(q => own.includes(q + before + q)), false, `old: ${before}`);
-    // The optional details retain individually labelled first and last entries.
-    if (!['Wpisy od–do', 'Entries from–to'].includes(after) && !after.includes('Kliknij „Odśwież dane”') && !after.includes('Select “Refresh data”')) assert.ok(own.includes(after), `new: ${after}`);
+    // Each intentional replacement must have its exact, independently named successor.
+    const replacements = {
+      'Wpisy od–do': ['Najstarszy wpis', 'Najnowszy wpis'],
+      'Entries from–to': ['Oldest entry', 'Newest entry'],
+      'Dziennik jest niedostępny albo jeszcze niewczytany. Kliknij „Odśwież dane”.': ['Dziennik jest niedostępny albo jeszcze niewczytany.'],
+      'The log is unavailable or not loaded yet. Select “Refresh data”.': ['The log is unavailable or not loaded yet.'],
+    };
+    for (const expected of replacements[after] || [after]) assert.ok(own.includes(expected), `new: ${expected}`);
     assert.doesNotMatch(after, /backend|readback|snapshot|migawk|metada|agregat|aggregate|Recorder|retained|zachowan/i, after);
     assert.doesNotMatch(after, /\bIANA\b/, after);
   }
@@ -144,6 +150,27 @@ test('replaced texts are gone from the card, their plain wording is there', () =
   const { createHaToolsEmailHistory } = require('../shared/ha-tools-email-history.js');
   for (const language of ['pl', 'en']) assert.doesNotMatch(createHaToolsEmailHistory({}).render(language), /SMTP|metadat|metadan|backend|TLS/i);
 });
+
+for (const source of ['ha-log-email.js', 'ha-tools-email-reports.js']) for (const language of ['pl', 'en']) {
+  test(`${source}: log disclosure has translated bounds and a clear failure (${language})`, async t => {
+    const f = fixture(t, source, { language });
+    await settle();
+    const section = f.root.querySelector('.retained-logs');
+    const detail = section.querySelector('details[data-log-disclosure-key="retained"]');
+    assert.ok(detail); assert.equal(detail.open, false);
+    assert.match(detail.textContent, language === 'pl' ? /Najstarszy wpis:.*Najnowszy wpis:/s : /Oldest entry:.*Newest entry:/s);
+    const summary = section.querySelector('[data-log-source-summary]').textContent;
+    assert.match(summary, language === 'pl' ? /Źródło:.*Wybrany okres: 24 h/s : /Source:.*Selected period: 24 h/s);
+    assert.doesNotMatch(summary, /backend|snapshot|readback|system_log\/list|Recorder|IANA/i);
+    f.hass.callWS = async () => { throw { code: 'permission_denied' }; };
+    await f.card._fetchLogData();
+    const updated = f.root.querySelector('.retained-logs');
+    const statuses = [...updated.querySelectorAll('[role="status"]')].filter(el => !el.closest('details')).map(el => el.textContent).join(' ');
+    assert.match(statuses, language === 'pl' ? /Brak uprawnień do odczytu dziennika Home Assistant/ : /Permission to read the Home Assistant log was denied/);
+    assert.doesNotMatch(statuses, language === 'pl' ? /Brak wpisów dla wybranego okresu/ : /No entries for the selected period/);
+    assert.doesNotMatch(statuses, /backend|snapshot|readback|system_log\/list|Recorder|IANA/i);
+  });
+}
 
 test('the served file is minified, keeps function names for readable errors, and stays small', () => {
   const bundle = read('ha-tools-email-reports.js');

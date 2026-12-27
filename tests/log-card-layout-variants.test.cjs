@@ -668,9 +668,13 @@ const GOLDEN_4101_CASES = {
   'household-pl': { language: 'pl', admin: false, config: { type: 'custom:ha-log-email', title: 'Dziennik' }, entities: { errors: '3', warnings: '2' } },
   'household-en-legacy-compact': { language: 'en', admin: false, config: { type: 'custom:ha-log-email', compact: true } },
 };
-async function goldenRender4101(t, code) {
+const CURRENT_CASES = { ...GOLDEN_4101_CASES,
+  'legacy-497-config': { language: 'en', config: { type: 'custom:ha-log-email', title: 'Logs <b>', show_errors: true, max_entries: 20 } },
+  'legacy-4100-config-pl': { language: 'pl', config: { type: 'custom:ha-log-email', email_recipient: 'ops@example.test' } },
+};
+async function goldenRender4101(t, code, cases = GOLDEN_4101_CASES) {
   const out = {};
-  for (const [name, spec] of Object.entries(GOLDEN_4101_CASES)) {
+  for (const [name, spec] of Object.entries(cases)) {
     const window = page(t, null, code);
     const extra = spec.entities ? contractEntities(spec.entities) : {};
     const { hass } = makeHass({ language: spec.language, admin: spec.admin !== false, logs: [], ...extra });
@@ -687,11 +691,20 @@ test('no variant renders consistently in standalone and bundle across configurat
     assert.match(released, /ha-log-email v4\.10\.1/, 'regenerate only from the 4.10.1 release file');
     fs.writeFileSync(GOLDEN_4101, JSON.stringify(await goldenRender4101(t, released), null, 1) + '\n');
   }
-  const golden = JSON.parse(fs.readFileSync(GOLDEN_4101, 'utf8'));
-  assert.deepEqual(Object.keys(golden), Object.keys(GOLDEN_4101_CASES));
-  const standalone = await goldenRender4101(t, read(SOURCES[0]));
-  const bundled = await goldenRender4101(t, read(SOURCES[1]));
-  for (const name of Object.keys(GOLDEN_4101_CASES)) assert.equal(standalone[name], bundled[name], `${name}: standalone and bundle parity`);
+  const archived = JSON.parse(fs.readFileSync(GOLDEN_4101, 'utf8'));
+  assert.deepEqual(Object.keys(archived), Object.keys(GOLDEN_4101_CASES));
+  // Independently checked-in baseline: 6334e9d, synthetic HA, both languages and all configurations.
+  // Updating it is an explicit review of the entire rendered markup and stylesheet.
+  const currentFixture = path.join(ROOT, 'tests/fixtures/log-email-6334e9d-no-variant.json');
+  const standalone = await goldenRender4101(t, read(SOURCES[0]), CURRENT_CASES);
+  if (process.env.WRITE_6334_GOLDEN === '1') fs.writeFileSync(currentFixture, JSON.stringify(standalone, null, 1) + '\n');
+  const expected = JSON.parse(fs.readFileSync(currentFixture, 'utf8'));
+  assert.deepEqual(Object.keys(expected), Object.keys(CURRENT_CASES));
+  const bundled = await goldenRender4101(t, read(SOURCES[1]), CURRENT_CASES);
+  for (const name of Object.keys(CURRENT_CASES)) {
+    assert.equal(standalone[name], expected[name], `${name}: standalone vs reviewed baseline`);
+    assert.equal(bundled[name], expected[name], `${name}: bundle vs reviewed baseline`);
+  }
 });
 
 test('show_title: false hides only the header icon and title; the 24 h line and the badge stay', async t => {

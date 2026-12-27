@@ -3033,7 +3033,7 @@ class HALogEmail extends HTMLElement {
       let timer;
       try {
         return await Promise.race([
-          Promise.resolve().then(operation),
+          operation(),
           new Promise((_, reject) => { timer = setTimeout(() => reject({ code: 'request_timeout' }), 8000); })
         ]);
       } finally { clearTimeout(timer); }

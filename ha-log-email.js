@@ -1698,6 +1698,7 @@ function logSummary(hass, config = {}, snapshot = null) {
 // error identity and first occurrence, so every card and browser tab that sees
 // the same event replaces one notification; cards on one page also skip sent ids.
 const logNotifiedIds = new Set();
+const logNotificationsInFlight = new Set();
 function logErrorKey(entry) {
   return (Array.isArray(entry?.message) ? entry.message.join(' ') : String(entry?.message || '')) + '|' + (entry?.name || '');
 }
@@ -2351,6 +2352,8 @@ class HALogEmail extends HTMLElement {
     this._pollingIntervalSec = 60;
     this._lastErrorCount = 0;
     this._lastErrorKeys = new Set();
+    this._pendingErrors = new Map();
+    this._alertPollInFlight = false;
     try {
       const pollCfg = localStorage.getItem('ha-tools-log-polling');
       if (pollCfg) {
@@ -2421,6 +2424,7 @@ class HALogEmail extends HTMLElement {
       this._browserCountsLegacy = false;
       this._centralRecipient = null;
       this._lastErrorKeys = new Set();
+      this._pendingErrors.clear();
       if (this._pollingTimer) clearInterval(this._pollingTimer);
       this._pollingTimer = null;
     }
@@ -3019,7 +3023,8 @@ class HALogEmail extends HTMLElement {
     const hass = this._hass, context = this._captureLogContext(hass), epoch = this._dataEpoch;
     const current = () => this.isConnected && epoch === this._dataEpoch &&
       Object.keys(context).every(key => context[key] === this._captureLogContext(this._hass)[key]);
-    if (!this.isConnected || !context.admin || !context.online) return;
+    if (!this.isConnected || !context.admin || !context.online || this._alertPollInFlight) return;
+    this._alertPollInFlight = true;
     try {
       const logs = await hass.callWS({ type: 'system_log/list' });
       if (!current()) return;
@@ -3028,38 +3033,49 @@ class HALogEmail extends HTMLElement {
       const h1 = 60 * 60 * 1000;
       const recentErrors = logs
         .filter(e => (e.level === 'ERROR' || e.level === 'CRITICAL') && e.timestamp && (now - e.timestamp * 1000) < h1);
-      const newErrors = recentErrors.filter(e => {
-        const key = (Array.isArray(e.message) ? e.message.join(' ') : String(e.message || '')) + '|' + (e.name || '');
-        return !this._lastErrorKeys.has(key);
-      });
-      if (newErrors.length > 0) {
-        // Update baseline
-        this._lastErrorKeys = new Set(recentErrors.map(e => (Array.isArray(e.message) ? e.message.join(' ') : String(e.message || '')) + '|' + (e.name || '')));
-        this._lastErrorCount = recentErrors.length;
-        // Limit each poll to three alerts; identify each event independently of the batch.
-        for (const error of newErrors.slice(0, 3)) {
+      const seen = new Set(recentErrors.map(logErrorKey));
+      // Retain already delivered keys while present; pending records survive changing batches.
+      this._lastErrorKeys = new Set([...this._lastErrorKeys].filter(key => seen.has(key)));
+      for (const error of recentErrors) {
+        const key = logErrorKey(error);
+        if (!this._lastErrorKeys.has(key) && !this._pendingErrors.has(key)) this._pendingErrors.set(key, error);
+      }
+      this._lastErrorCount = recentErrors.length;
+      if (this._pendingErrors.size) {
+        // Bound each poll, including failed attempts. Unsent entries remain queued.
+        for (const [key, error] of [...this._pendingErrors].slice(0, 3)) {
           if (!current()) return;
           const notificationId = logNotificationId(error);
-          if (logNotifiedIds.has(notificationId)) continue;
-          logNotifiedIds.add(notificationId);
-          if (logNotifiedIds.size > 200) logNotifiedIds.delete(logNotifiedIds.values().next().value);
-          try {
-            await hass.callService('persistent_notification', 'create', {
-              title: this._t.newErrorsNotif(1),
-              message: `**${error.name || 'unknown'}**: ${(Array.isArray(error.message) ? error.message[0] : String(error.message || '')).substring(0, 150)}`,
-              notification_id: notificationId
-            });
-          } catch(notifErr) {
-            console.warn('[ha-log-email] Could not create notification:', notifErr);
+          if (logNotificationsInFlight.has(notificationId)) continue;
+          if (!logNotifiedIds.has(notificationId)) {
+            logNotificationsInFlight.add(notificationId);
+            try {
+              await hass.callService('persistent_notification', 'create', {
+                title: this._t.newErrorsNotif(1),
+                message: `**${error.name || 'unknown'}**: ${(Array.isArray(error.message) ? error.message[0] : String(error.message || '')).substring(0, 150)}`,
+                notification_id: notificationId
+              });
+              logNotifiedIds.add(notificationId);
+              if (logNotifiedIds.size > 200) logNotifiedIds.delete(logNotifiedIds.values().next().value);
+            } catch(notifErr) {
+              console.warn('[ha-log-email] Could not create notification:', notifErr);
+              continue;
+            } finally {
+              logNotificationsInFlight.delete(notificationId);
+            }
           }
+          if (!current()) return;
+          this._pendingErrors.delete(key);
+          this._lastErrorKeys.add(key);
         }
         if (!current()) return;
-        // Also refresh the log data display
         this._fetchLogData();
       }
       this._lastPollTime = Date.now();
     } catch(e) {
       console.warn('[ha-log-email] Polling error:', e);
+    } finally {
+      this._alertPollInFlight = false;
     }
   }
 
@@ -4408,6 +4424,8 @@ ${headerTitle}
     this._retainedLogs = null;
     this._logData = null;
     this._logHistory = [];
+    this._lastErrorKeys.clear();
+    this._pendingErrors.clear();
     this._attemptHistory.discard();
     this._serverSchedules.discard();
     this._mailPreview.discard();

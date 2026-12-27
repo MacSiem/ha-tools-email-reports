@@ -596,7 +596,55 @@ for (const source of SOURCES) test(`${source}: overlapping batches deduplicate e
   assert.match(writes[3].notification_id, /^ha_log_email_poll_[0-9a-f]{8}$/);
   assert.doesNotMatch(writes[3].notification_id, /private|beta/);
   await first._pollForNewErrors(); await second._pollForNewErrors();
-  assert.equal(writes.length, 4, 'unchanged polls do not flood HA');
+  assert.equal(writes.length, 5, 'the remaining event is delivered on the next poll');
+  await first._pollForNewErrors(); await second._pollForNewErrors();
+  assert.equal(writes.length, 5, 'unchanged polls do not flood HA');
+});
+
+for (const source of SOURCES) test(`${source}: pending alerts survive changing batches and rejected writes`, async t => {
+  const window = page(t, source), { hass } = makeHass({ logs: [] });
+  const card = mount(window, { type: 'custom:ha-log-email' }, hass);
+  await settle();
+  const now = Date.now() / 1000;
+  const errors = ['a', 'b', 'c', 'd', 'e'].map((name, i) => ({ name, message: [name], level: 'ERROR', timestamp: now - i, first_occurred: now - i }));
+  let logs = errors.slice(0, 4), fail = true;
+  const attempts = [], delivered = new Map();
+  hass.callWS = async request => request.type === 'system_log/list' ? logs : [];
+  hass.callService = async (domain, service, data) => {
+    attempts.push(plain(data));
+    if (data.message.includes('**b**') && fail) { fail = false; throw Error('rejected'); }
+    delivered.set(data.notification_id, data.message);
+  };
+  await card._pollForNewErrors();
+  assert.equal(attempts.length, 3);
+  assert.equal(delivered.size, 2);
+  logs = [errors[4]]; // The failed and deferred records no longer occur in the next response.
+  await card._pollForNewErrors();
+  assert.equal(attempts.length, 6);
+  assert.equal(delivered.size, 5);
+  assert.equal(attempts[1].notification_id, attempts[3].notification_id, 'retry uses the same event id');
+  assert.ok([...delivered.values()].some(message => message.includes('**d**')));
+  assert.ok([...delivered.values()].some(message => message.includes('**e**')));
+  await card._pollForNewErrors();
+  assert.equal(attempts.length, 6);
+});
+
+for (const source of SOURCES) for (const boundary of ['account', 'detached']) test(`${source}: pending alerts stop after ${boundary}`, async t => {
+  const window = page(t, source), { hass } = makeHass({ logs: [] });
+  const card = mount(window, { type: 'custom:ha-log-email' }, hass);
+  await settle();
+  const now = Date.now() / 1000;
+  const logs = ['a', 'b', 'c', 'd'].map(name => ({ name, message: [name], level: 'ERROR', timestamp: now, first_occurred: now }));
+  hass.callWS = async request => request.type === 'system_log/list' ? logs : [];
+  const attempts = []; let release;
+  hass.callService = async (domain, service, data) => { attempts.push(plain(data)); await new Promise(resolve => { release = resolve; }); };
+  const poll = card._pollForNewErrors();
+  await settle(); assert.equal(attempts.length, 1);
+  if (boundary === 'account') { hass.user = { id: 'other', is_admin: true }; card.hass = hass; }
+  else card.remove();
+  release(); await poll;
+  assert.equal(attempts.length, 1, 'no more calls after the boundary changes');
+  assert.equal(card._pendingErrors.size, 0, 'old private records are purged');
 });
 
 test('bundle: the layout module is not a window global and loading twice does not throw', t => {

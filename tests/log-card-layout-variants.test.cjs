@@ -563,7 +563,40 @@ test('S1: one persistent notification per new-error event across cards, renders 
   assert.equal(other[0][2].notification_id, one[0][2].notification_id, 'another browser tab reuses the id, so HA replaces it');
   assert.match(one[0][2].notification_id, /^ha_log_email_poll_[0-9a-f]{8}$/);
   const next = await tab([first, second], 1);
-  assert.notEqual(next[0][2].notification_id, one[0][2].notification_id, 'a new error is a new event');
+  assert.equal(next[0][2].notification_id, one[0][2].notification_id, 'the same error retains its id in a batch');
+  assert.notEqual(next[1][2].notification_id, one[0][2].notification_id, 'a new error is a new event');
+});
+
+for (const source of SOURCES) test(`${source}: overlapping batches deduplicate each error on simulated HA`, async t => {
+  const now = Date.now() / 1000;
+  const errors = ['alpha', 'beta', 'gamma', 'delta'].map((name, i) => ({
+    name, message: [`private-${name}`], level: 'ERROR', timestamp: now - i, first_occurred: now - i - 10,
+  }));
+  const notifications = new Map(), writes = [];
+  const makeTab = async logs => {
+    const window = page(t, source);
+    const { hass } = makeHass({ logs: [] });
+    hass.callService = async (domain, service, data) => {
+      assert.equal(domain, 'persistent_notification'); assert.equal(service, 'create');
+      writes.push(plain(data)); notifications.set(data.notification_id, plain(data));
+    };
+    const card = mount(window, { type: 'custom:ha-log-email' }, hass);
+    await settle();
+    hass.callWS = async request => request.type === 'system_log/list' ? logs : [];
+    return card;
+  };
+  const first = await makeTab(errors);
+  const second = await makeTab([errors[1]]);
+  await first._pollForNewErrors();
+  assert.equal(notifications.size, 3, 'a poll is limited to three alerts');
+  await second._pollForNewErrors();
+  assert.equal(writes.length, 4, 'both separate browser instances contacted HA');
+  assert.equal(notifications.size, 3, 'HA replaces the overlapping event');
+  assert.equal(writes[1].notification_id, writes[3].notification_id);
+  assert.match(writes[3].notification_id, /^ha_log_email_poll_[0-9a-f]{8}$/);
+  assert.doesNotMatch(writes[3].notification_id, /private|beta/);
+  await first._pollForNewErrors(); await second._pollForNewErrors();
+  assert.equal(writes.length, 4, 'unchanged polls do not flood HA');
 });
 
 test('bundle: the layout module is not a window global and loading twice does not throw', t => {

@@ -1695,18 +1695,16 @@ function logSummary(hass, config = {}, snapshot = null) {
 }
 
 // S1: one persistent notification per new-error event. The id comes from the
-// newest new error (identity and first occurrence), so every card, re-render and
-// browser tab that sees the same event replaces one notification instead of
-// adding copies; cards on one page also skip ids they already sent.
+// error identity and first occurrence, so every card and browser tab that sees
+// the same event replaces one notification; cards on one page also skip sent ids.
 const logNotifiedIds = new Set();
 function logErrorKey(entry) {
   return (Array.isArray(entry?.message) ? entry.message.join(' ') : String(entry?.message || '')) + '|' + (entry?.name || '');
 }
-function logNotificationId(newErrors) {
-  const stamp = entry => Number.isFinite(entry?.timestamp) ? entry.timestamp : -Infinity;
-  const newest = [...newErrors].sort((a, b) => stamp(b) - stamp(a) || logErrorKey(a).localeCompare(logErrorKey(b)))[0];
-  const first = Number.isFinite(newest?.first_occurred) ? newest.first_occurred : stamp(newest);
-  const text = logErrorKey(newest) + '|' + (Number.isFinite(first) ? Math.floor(first) : '');
+function logNotificationId(entry) {
+  const stamp = Number.isFinite(entry?.timestamp) ? entry.timestamp : -Infinity;
+  const first = Number.isFinite(entry?.first_occurred) ? entry.first_occurred : stamp;
+  const text = logErrorKey(entry) + '|' + (Number.isFinite(first) ? Math.floor(first) : '');
   let hash = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) { hash ^= text.charCodeAt(i); hash = Math.imul(hash, 0x01000193) >>> 0; }
   return 'ha_log_email_poll_' + hash.toString(16).padStart(8, '0');
@@ -3038,15 +3036,17 @@ class HALogEmail extends HTMLElement {
         // Update baseline
         this._lastErrorKeys = new Set(recentErrors.map(e => (Array.isArray(e.message) ? e.message.join(' ') : String(e.message || '')) + '|' + (e.name || '')));
         this._lastErrorCount = recentErrors.length;
-        // One HA persistent notification per event: a stable id replaces instead of duplicating.
-        const notificationId = logNotificationId(newErrors);
-        if (!logNotifiedIds.has(notificationId)) {
+        // Limit each poll to three alerts; identify each event independently of the batch.
+        for (const error of newErrors.slice(0, 3)) {
+          if (!current()) return;
+          const notificationId = logNotificationId(error);
+          if (logNotifiedIds.has(notificationId)) continue;
           logNotifiedIds.add(notificationId);
           if (logNotifiedIds.size > 200) logNotifiedIds.delete(logNotifiedIds.values().next().value);
           try {
             await hass.callService('persistent_notification', 'create', {
-              title: this._t.newErrorsNotif(newErrors.length),
-              message: newErrors.slice(0, 3).map(e => `**${e.name || 'unknown'}**: ${(Array.isArray(e.message) ? e.message[0] : String(e.message || '')).substring(0, 150)}`).join('\n\n'),
+              title: this._t.newErrorsNotif(1),
+              message: `**${error.name || 'unknown'}**: ${(Array.isArray(error.message) ? error.message[0] : String(error.message || '')).substring(0, 150)}`,
               notification_id: notificationId
             });
           } catch(notifErr) {

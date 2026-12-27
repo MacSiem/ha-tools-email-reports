@@ -5,7 +5,7 @@ const {JSDOM}=require('jsdom');
 for(const source of ['ha-log-email.js','ha-tools-email-reports.js']) {
   for(const cadence of ['daily','weekly','monthly'])for(const mode of ['rolling','calendar']) {
     test(`${source}: ${cadence}/${mode} delegates period selection independently from local data/filters`,async t=>{
-      const dom=new JSDOM('<body></body>',{runScripts:'outside-only',url:'http://localhost/'});t.after(()=>dom.window.close());
+      const dom=new JSDOM('<body></body>',{runScripts:'outside-only',pretendToBeVisual:true,url:'http://localhost/'});t.after(()=>dom.window.close());
       dom.window.eval(fs.readFileSync(path.join(__dirname,'..',source),'utf8'));
       const card=dom.window.document.createElement('ha-log-email'),sent=[];
       card._config={max_entries:23,email_recipient:'fixture@example.invalid'};

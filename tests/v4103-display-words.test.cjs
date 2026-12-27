@@ -87,8 +87,10 @@ for (const file of SOURCES) for (const language of ['pl', 'en']) {
     assert.doesNotMatch(text, /IANA|DST|offset|ID:|htk-log-weekly|next fire|Next fire|Follows HA|Podąża za HA|efektywna|effective/);
     assert.match(text, pl ? /Następna wysyłka: / : /Next send: /);
     assert.match(text, pl ? /Wyłączony — bez terminu wysyłki/ : /Disabled — not scheduled/);
-    assert.match(text, pl ? /Strefa czasowa: Europe\/Warsaw/ : /Time zone: Europe\/Warsaw/);
-    const folded = [...f.root.querySelectorAll('.server-schedule-list details')].map(d => d.textContent).join(' ');
+    const details = [...f.root.querySelectorAll('.server-schedule-list details')];
+    assert.ok(details.length > 0 && details.every(d => !d.open), 'schedule details start folded');
+    const folded = details.map(d => d.textContent).join(' ');
+    assert.match(folded, pl ? /Strefa czasowa: Europe\/Warsaw/ : /Time zone: Europe\/Warsaw/);
     assert.match(folded, /ID: htk-log-weekly/);
   });
 

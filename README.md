@@ -42,11 +42,21 @@ bundle carries once for all cards. The [standalone repository](https://github.co
 is the primary home of that card: its README documents layouts, options, the
 optional HA Energy calendar and the export schema. A [Polish quick-start guide](docs/SMART-REPORTS.pl.md)
 is included here. If both resources are registered, the first one loaded defines
-the card; with matching versions either order gives the same card. Bundles 4.9.6
-and earlier contained an older Smart Reports copy labelled 4.3.0, so update both
-products (or keep only one Smart-providing resource) and reload the browser.
+the card; with matching versions either order gives the same card. Keep only one
+Smart-providing resource or update both products and reload the browser.
 
-Changes in earlier releases are listed in the [CHANGELOG](CHANGELOG.md).
+## Screenshots
+
+The cards below were captured in an isolated Home Assistant 2024.5.0 instance
+using synthetic data. The example schedule is disabled.
+
+| Log Email — schedule (English) | Log Email — schedule (Polski) |
+|---|---|
+| ![Log Email schedule in English](docs/screenshots/log-schedule-en-light.png) | ![Log Email schedule in Polish](docs/screenshots/log-schedule-pl-dark.png) |
+
+| Smart Reports — system (English) | Smart Reports — system (Polski) |
+|---|---|
+| ![Smart Reports system overview in English](docs/screenshots/smart-en-light.png) | ![Smart Reports system overview in Polish](docs/screenshots/smart-pl-dark.png) |
 
 ## How it works
 
@@ -151,7 +161,7 @@ Update through HACS and reload the browser before comparing it with this README.
 
 ## Compatibility
 
-The Dashboard bundle requires Home Assistant Core **2024.5.0 or newer**. Log Email uses the frontend service-response API to read the centrally configured recipient; the frontend shipped with Core 2024.1.0 ignores that response argument. Core 2024.5.0 ships frontend 20240501.0 with support for it. These floors are qualified against the official Core/frontend contracts; an old Home Assistant instance was not run for this maintenance release.
+The Dashboard bundle requires Home Assistant Core **2024.5.0 or newer**. Log Email uses the frontend service-response API to read the centrally configured recipient; the frontend shipped with Core 2024.1.0 ignores that response argument. Core 2024.5.0 ships frontend 20240501.0 with support for it. The screenshots above were captured on an isolated Core 2024.5.0 instance; the separate email integration has its own minimum version below.
 
 The separate integration's legacy basic send API is available from **HA Tools Email 2.1.2**. The manual Preview and Send controls introduced in this bundle's **4.7** release require **stable HA Tools Email 2.3.0 or newer**; the older basic API does not enable those controls. Server calendar schedules, summary calendar previews, attempt history and shared tariffs require **2.2.0 or newer**; previews of the actual composed email require **2.3.0 or newer**. The backend requires Core **2024.7.0 or newer**. Smart Reports works without a mail server. Energy Email is provided by Energy Optimizer and retains that product's compatibility requirements.
 

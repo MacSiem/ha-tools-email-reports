@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="title desc">
+  <title id="title">HA Tools: Log Email + Smart Reports</title>
+  <desc id="desc">Log digests by email and on-demand dashboard reports. An envelope and a chart illustrate the two tools.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#102c3b"/><stop offset="1" stop-color="#071826"/></linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#75e5cf"/><stop offset="1" stop-color="#31a9cb"/></linearGradient>
+  </defs>
+  <rect width="1280" height="640" fill="url(#bg)"/>
+  <circle cx="1125" cy="60" r="280" fill="#1f6472" opacity=".17"/>
+  <circle cx="800" cy="630" r="210" fill="#2a7f86" opacity=".09"/>
+  <rect x="72" y="72" width="47" height="47" rx="13" fill="url(#accent)"/>
+  <path d="M83 96l12-10 12 10v11H83z M91 107v-7h8v7" fill="none" stroke="#0b2b39" stroke-width="2.5" stroke-linejoin="round"/>
+  <text x="135" y="103" fill="#a7d8d6" font-family="Arial, sans-serif" font-size="21" font-weight="700" letter-spacing="3">HA TOOLS</text>
+  <text x="72" y="219" fill="#fff" font-family="Arial, sans-serif" font-size="59" font-weight="700" letter-spacing="-1">Log Email</text>
+  <text x="72" y="291" fill="#75e5cf" font-family="Arial, sans-serif" font-size="59" font-weight="700" letter-spacing="-1">+ Smart Reports</text>
+  <text x="74" y="357" fill="#c7dee1" font-family="Arial, sans-serif" font-size="25">Log digests by email.</text>
+  <text x="74" y="396" fill="#c7dee1" font-family="Arial, sans-serif" font-size="25">Reports on your dashboard.</text>
+  <rect x="73" y="469" width="191" height="44" rx="22" fill="#173d4a" stroke="#39737c"/>
+  <text x="100" y="498" fill="#cae9e4" font-family="Arial, sans-serif" font-size="17" font-weight="700">HOME ASSISTANT</text>
+  <rect x="794" y="128" width="342" height="340" rx="30" fill="#eaf5f3"/>
+  <rect x="821" y="155" width="288" height="116" rx="18" fill="#d3eae7"/>
+  <rect x="850" y="179" width="99" height="68" rx="10" fill="#0e5362"/>
+  <path d="M856 187l43 30 43-30 M856 239l29-25 M943 239l-29-25" fill="none" stroke="#b6f3e5" stroke-width="4" stroke-linejoin="round"/>
+  <rect x="968" y="188" width="104" height="9" rx="4.5" fill="#45808a"/>
+  <rect x="968" y="208" width="77" height="7" rx="3.5" fill="#91bab7"/>
+  <rect x="968" y="225" width="89" height="7" rx="3.5" fill="#91bab7"/>
+  <rect x="821" y="289" width="288" height="150" rx="18" fill="#fff"/>
+  <path d="M853 405h224 M853 405v-83" fill="none" stroke="#c2dcd9" stroke-width="3"/>
+  <rect x="880" y="367" width="26" height="38" rx="5" fill="#a6dcd1"/>
+  <rect x="922" y="347" width="26" height="58" rx="5" fill="#72cabb"/>
+  <rect x="964" y="359" width="26" height="46" rx="5" fill="#42b6ae"/>
+  <rect x="1006" y="325" width="26" height="80" rx="5" fill="#168798"/>
+  <circle cx="1057" cy="322" r="8" fill="#168798"/>
+</svg>

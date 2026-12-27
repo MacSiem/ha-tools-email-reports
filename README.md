@@ -8,6 +8,8 @@
 | View energy, automation and system reports | This plugin or [Smart Reports](https://github.com/MacSiem/ha-smart-reports); reports are not emailed |
 | Send energy reports | [Energy Optimizer](https://github.com/MacSiem/ha-energy-optimizer) and HA Tools Email |
 
+![HA Tools: Log Email for emailed log digests and Smart Reports for dashboard reports](banner.svg)
+
 Error/warning log-digest emails and a dashboard report based on Home Assistant statistics in one
 HACS plugin. The log card sends through the separate **HA Tools Email**
 integration; Smart Reports reads Home Assistant energy data and statistics and does
@@ -91,11 +93,17 @@ Existing `automation.ha_tools_log_email_daily` and `automation.ha_tools_log_emai
 ### Live error alerts
 
 Optional live checking runs in an open, connected administrator's dashboard,
-not as a background service. It checks recent errors and critical entries, not
-all warnings, and handles at most three new errors per poll. Cards and browser
-tabs observing the same event use the same persistent notification ID, so the
-notification is replaced rather than multiplied. An unavailable or closed
-dashboard cannot monitor errors; retained log limits also apply.
+not as a background service. It considers errors and critical entries from the
+last hour, not warnings. Each poll handles up to three pending entries, including
+failed attempts. Failed or already in-flight entries move to the back of the
+queue for a later poll. Pending entries expire after one hour and the queue holds
+at most 1,000 entries in the card's memory. It is cleared when the card detaches
+or its account context changes. Delivery is not guaranteed: a closed or offline
+dashboard cannot monitor errors, retained logs are limited, and a full queue
+may omit entries.
+
+Cards and browser tabs observing the same event use the same persistent
+notification ID, so the notification is replaced rather than multiplied.
 
 ### Retained logs and attempt history
 

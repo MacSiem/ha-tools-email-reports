@@ -1,16 +1,12 @@
 # 📧 HA Tools — Email & Reports
 
-![Email Reports — scheduled Home Assistant reports by email](banner.png)
+**Log Email + Smart Reports**: email digests of Home Assistant logs and on-demand dashboard reports.
 
-
-<!-- marketing-gallery -->
-<p align="center">
-  <a href="docs/screenshots/marketing/showcase-01.jpg"><img src="docs/screenshots/marketing/showcase-01-800.jpg" alt="Energy at a glance" width="400"></a>
-  <a href="docs/screenshots/marketing/showcase-02.jpg"><img src="docs/screenshots/marketing/showcase-02-800.jpg" alt="Preview the email first" width="400"></a><br>
-  <a href="docs/screenshots/marketing/showcase-03.jpg"><img src="docs/screenshots/marketing/showcase-03-800.jpg" alt="Problems, grouped" width="400"></a>
-  <a href="docs/screenshots/marketing/showcase-04.jpg"><img src="docs/screenshots/marketing/showcase-04-800.jpg" alt="Automation activity" width="400"></a>
-</p>
-<!-- /marketing-gallery -->
+| I want to… | Install |
+|---|---|
+| Send log digests | This dashboard plugin and [HA Tools Email](https://github.com/MacSiem/ha-tools-email-integration) |
+| View energy, automation and system reports | This plugin or [Smart Reports](https://github.com/MacSiem/ha-smart-reports); reports are not emailed |
+| Send energy reports | [Energy Optimizer](https://github.com/MacSiem/ha-energy-optimizer) and HA Tools Email |
 
 Error/warning log-digest emails and a dashboard report based on Home Assistant statistics in one
 HACS plugin. The log card sends through the separate **HA Tools Email**
@@ -92,6 +88,15 @@ Preview reads the previous completed calendar day, week or month in the selected
 
 Existing `automation.ha_tools_log_email_daily` and `automation.ha_tools_log_email_weekly` controls remain available. They are independent of server schedules: review them to avoid duplicate emails. The card does not create or rewrite those automations. An existing automation calling `ha_tools_email.send` must provide its own subject and body. Energy Email scheduling belongs to Energy Optimizer.
 
+### Live error alerts
+
+Optional live checking runs in an open, connected administrator's dashboard,
+not as a background service. It checks recent errors and critical entries, not
+all warnings, and handles at most three new errors per poll. Cards and browser
+tabs observing the same event use the same persistent notification ID, so the
+notification is replaced rather than multiplied. An unavailable or closed
+dashboard cannot monitor errors; retained log limits also apply.
+
 ### Retained logs and attempt history
 
 Dates follow your Home Assistant profile date and time preferences; the display timezone is your device timezone unless your profile selects the server timezone. Raw timestamps and the server calendar zone stay available in details, and the server-composed email keeps its own calendar. Long diagnostic messages show a short summary; open the disclosure for the full retained detail. Entries without a usable timestamp stay visible separately and are not counted in the selected period.
@@ -136,51 +141,6 @@ Update through HACS and reload the browser before comparing it with this README.
 | Automation/system operational summary (`ha-smart-reports`) | Selecting explicit Smart Reports total/device/cost statistic roles |
 | Trailing local-date windows from Home Assistant statistics (`ha-smart-reports`) | Selecting the separate backend Calendar; reviewing and saving Smart Reports JSON / CSV locally |
 
-## Screenshots
-
-### Log Email in Home Assistant (captured with 4.8.0)
-
-| English / light | Polish / dark |
-|---|---|
-| ![Readable retained source, period and local dates](docs/screenshots/card-overview-v48-en-light.jpg) | ![Zachowany zakres i czytelne daty](docs/screenshots/card-overview-v48-pl-dark.jpg) |
-| ![Disabled server schedules and collapsed legacy controls](docs/screenshots/card-schedule-v48-en-light.jpg) | ![Wyłączone harmonogramy i osobny kalendarz serwera](docs/screenshots/card-schedule-v48-pl-dark.jpg) |
-| ![Empty send history and separate local snapshots with friendly dates](docs/screenshots/card-history-v48-en-light.jpg) | ![Historia wysyłek i odczyty sesji przeglądarki](docs/screenshots/card-history-v48-pl-dark.jpg) |
-| ![Actual server email and visible partial coverage](docs/screenshots/card-preview-v48-en-light.jpg) | ![Rzeczywista wiadomość i widoczna informacja o częściowych danych](docs/screenshots/card-preview-v48-pl-dark.jpg) |
-
-Captured from the actual 4.8.0 bundle on a disposable HA clone with synthetic data,
-HA Tools Email 2.3.1, and device-local Europe/Warsaw display time. The two test
-schedules are disabled and use Europe/Warsaw. No email was sent in this batch.
-The send history is empty; the separate browser snapshot records a log read.
-These Polish captures use the Language date setting (paź); System date formatting
-follows your device language even when your Home Assistant language differs.
-The embedded email is the actual server output and retains its own calendar.
-[Capture provenance](docs/screenshots/provenance.json) records source and image hashes.
-
-### Actual 4.7 email preview
-
-| Period metadata and email content | Same preview, scrolled to charts |
-|---|---|
-| ![Actual daily Log email preview in Home Assistant](docs/screenshots/card-preview-live-light.jpg) | ![Retained occurrence charts inside the actual server-composed email](docs/screenshots/card-preview-charts-live-light.jpg) |
-
-*Captured in Chrome on a disposable Home Assistant staging clone with HA Tools Email 2.3.0.
-Two controlled synthetic log groups contain three retained occurrences (two errors and one warning).
-The second image shows the same preview scrolled lower. These are retained aggregates, not a complete
-history or a claim about a real household. Previewing did not send mail or save a schedule.*
-
-### Historical 4.6 reference surfaces
-
-| Light | Dark |
-|---|---|
-| ![Retained logs, filters and visible repetition counts](docs/screenshots/card-overview-light.png) | ![Retained logs in dark theme](docs/screenshots/card-overview-dark.png) |
-| ![Server calendar schedules and independent legacy controls](docs/screenshots/card-schedule-light.png) | ![Server schedules in dark theme](docs/screenshots/card-schedule-dark.png) |
-| ![Send attempt history and separate browser snapshots](docs/screenshots/card-history-light.png) | ![Attempt history in dark theme](docs/screenshots/card-history-dark.png) |
-
-*Historical 4.6.0 overview/schedule/history UI rendered with synthetic data at a 500 px card width. The
-read-only screenshot harness has no connection to Home Assistant or a mail server. Logs
-show two unique problems and 21 retained HA occurrences; schedules show a
-server next-fire time and separate legacy controls. Acceptance by the mail server is not
-inbox delivery. No real address, log entry or household data is shown.*
-
 ## Compatibility
 
 The Dashboard bundle requires Home Assistant Core **2024.5.0 or newer**. Log Email uses the frontend service-response API to read the centrally configured recipient; the frontend shipped with Core 2024.1.0 ignores that response argument. Core 2024.5.0 ships frontend 20240501.0 with support for it. These floors are qualified against the official Core/frontend contracts; an old Home Assistant instance was not run for this maintenance release.
@@ -198,10 +158,10 @@ The separate integration's legacy basic send API is available from **HA Tools Em
    delivers a single file (`ha-tools-email-reports.js`) — nothing else to
    download. For `ha-energy-email`, also install **Energy Optimizer** from the
    HACS default catalog.
-4. If you want `ha-log-email` (or Energy Optimizer's `ha-energy-email`), also add
-   `https://github.com/MacSiem/ha-tools-email-integration` with category
-   **Integration**, install it, and restart Home Assistant.
-   `ha-smart-reports` works without this step.
+4. To send log or energy email, search for **HA Tools Email** in the HACS
+   default integration catalog and install it. Restart Home Assistant, then add
+   and configure the integration under **Settings → Devices & services**.
+   Smart Reports works without this step.
 
 ### Manual
 
@@ -209,8 +169,9 @@ The separate integration's legacy basic send API is available from **HA Tools Em
    from the [latest
    release](https://github.com/MacSiem/ha-tools-email-reports/releases).
 2. Copy it to `/config/www/community/ha-tools-email-reports/`.
-3. Add `/local/community/ha-tools-email-reports/ha-tools-email-reports.js`
-   as a Lovelace resource (type: `module`).
+3. Add `/local/community/ha-tools-email-reports/ha-tools-email-reports.js?v=4.10.4`
+   as a Lovelace resource (type: `module`). After a manual update, change the
+   `v` value to the installed version and reload the browser to avoid a cached file.
 
 ## Quick start
 
@@ -422,8 +383,8 @@ remote font, CDN or panel/discovery runtime dependency.
 
 ## Smart Reports source and bundle parity
 
-`ha-smart-reports.js` is a vendored, byte-identical copy of the standalone
-Smart Reports runtime (currently 4.4.3). In the bundle, its inline card layout
+`ha-smart-reports.js` is the vendored readable Smart Reports 4.4.3 source;
+the standalone release serves a minified build. In the bundle, its inline card layout
 block is removed only after the whole file matches its pinned digest and the block
 matches the pinned shared module byte for byte; the bundle keeps one copy. `generated-sources.json` pins owner, path, version and
 SHA-256 provenance for all three inputs, and `scripts/build-bundle.mjs --check`

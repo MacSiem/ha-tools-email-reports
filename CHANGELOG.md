@@ -2,7 +2,9 @@
 
 ## 4.10.4 (2026-12-22)
 
-- The card file is about 28% smaller (685 kB instead of 959 kB), so dashboards load faster. All functions stay. The readable source files are in the repository.
+- Clarified the product map, HACS integration installation, manual resource cache version and live-alert limitations.
+
+- The card file is about 28% smaller (685 kB instead of 959 kB). The readable source files are in the repository.
 - **Many schedules:** the **Schedule** tab shows 25 schedules at a time with **Show more** and a counter ("Shown 25 of 120"). The page does not jump when you show more. **Edit** and **New schedule** now bring the edit form into view, and **Cancel** takes you back to the schedule you were editing. A list of more than 500 schedules can be shown too. This works with every supported version of HA Tools Email.
 - **HA Tools Email installed but not running:** the card now says so and tells you what to do (**Settings → Devices & services → HA Tools Email**, then reload it, turn it on or add it again) in schedules, previews, the send history, **Send now** and the test email, instead of a general error. Household members are asked to turn to an administrator. The full message needs HA Tools Email 2.5.1.
 - **Simpler texts** in English and Polish in Log Email: schedules, preview, send results and the send history now use everyday words.

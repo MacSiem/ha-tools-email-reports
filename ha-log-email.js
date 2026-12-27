@@ -1787,7 +1787,15 @@ function _bindLogRecords(card, focusKey) {
       const name = doc.createElement('strong');
       name.textContent = nameIndices.map(index => compactText(cells[index])).join(' · ');
       const state = doc.createElement('span'); state.className = 'log-record-state';
-      state.textContent = stateIndices.map(index => stateIndices.length === 1 ? compactText(cells[index]) : headers[index] + ': ' + compactText(cells[index])).join(' · ');
+      stateIndices.forEach((index, position) => {
+        if (position) state.append(doc.createTextNode(' · '));
+        if (stateIndices.length !== 1) state.append(doc.createTextNode(headers[index] + ': '));
+        const parts = compactText(cells[index]).split(kind === 'logs' && index === 1 ? '.' : '\u0000');
+        parts.forEach((part, partIndex) => {
+          if (partIndex) { state.append(doc.createTextNode('.')); state.append(doc.createElement('wbr')); }
+          state.append(doc.createTextNode(part));
+        });
+      });
       summary.append(name, state); detail.append(summary);
       const fields = doc.createElement('dl'); fields.className = 'record-fields'; detail.append(fields);
       const values = cells.map((cell, index) => {
@@ -1869,7 +1877,7 @@ const _LOG_RECORD_CSS = `
 
 // Component-local persistence retains this card's existing localStorage keys.
 const haToolsPersistence = { _cache: {}, _hass: null, setHass(h) { this._hass = h; }, async save(k, d) { try { localStorage.setItem('ha-log-email-' + k, JSON.stringify(d)); } catch(e) { console.debug('[ha-log-email] caught:', e); } }, async load(k) { try { const r = localStorage.getItem('ha-log-email-' + k); return r ? JSON.parse(r) : null; } catch(e) { return null; } }, loadSync(k) { try { const r = localStorage.getItem('ha-log-email-' + k); return r ? JSON.parse(r) : null; } catch(e) { return null; } } };
-const OWN_SUPPORT_FOOTER = `<div class="donate-section" data-source="own-card" style="margin:8px 0 0;padding:4px 12px;background:none;border:0;box-shadow:none;min-height:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-direction:row;justify-content:flex-start;text-align:left"><a href="https://buymeacoffee.com/macsiem" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:var(--secondary-text-color,#64748b);font-weight:400;text-decoration:underline">__SUPPORT_TEXT__</a><button type="button" class="support-dismiss" aria-label="__SUPPORT_DISMISS__" style="margin-left:auto;padding:2px 6px;min-height:0;line-height:1;border:0;background:none;color:var(--secondary-text-color,#64748b);cursor:pointer">×</button></div>`;
+const OWN_SUPPORT_FOOTER = `<div class="donate-section" data-source="own-card" style="margin:8px 0 0;padding:4px 12px;background:none;border:0;box-shadow:none;min-height:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-direction:row;justify-content:flex-start;text-align:left"><a href="https://buymeacoffee.com/macsiem" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:var(--bento-text-secondary);font-weight:400;text-decoration:underline">__SUPPORT_TEXT__</a><button type="button" class="support-dismiss" aria-label="__SUPPORT_DISMISS__" style="margin-left:auto;padding:2px 6px;min-height:0;line-height:1;border:0;background:none;color:var(--bento-text-secondary);cursor:pointer">×</button></div>`;
 // 4.10.3: the support link speaks the card's language (Polish view: "Dobrowolne wsparcie HA Tools").
 const ownSupportFooter = pl => OWN_SUPPORT_FOOTER.replace('__SUPPORT_TEXT__', pl ? 'Dobrowolne wsparcie HA Tools' : 'Optional support for HA Tools')
   .replace('__SUPPORT_DISMISS__', pl ? 'Ukryj link wsparcia' : 'Dismiss support link');
@@ -1969,7 +1977,7 @@ const LOCAL_BENTO_CSS = `
     --bento-border: var(--divider-color,            #27272f);
     --bento-border-strong: rgba(255, 255, 255, 0.08);
     --bento-text:           var(--primary-text-color,   #fafaf9);
-    --bento-text-secondary: var(--secondary-text-color, #d6d3d1);
+    --bento-text-secondary: var(--primary-text-color, #fafaf9);
     --bento-text-muted:     var(--disabled-text-color,  #78716c);
     --bento-primary:        #818cf8;
     --bento-primary-2:      #a78bfa;
@@ -3896,7 +3904,7 @@ max: 3</pre>
   --bento-card: var(--card-background-color, #FFFFFF);
   --bento-border: var(--divider-color, #E2E8F0);
   --bento-text: var(--primary-text-color, #1E293B);
-  --bento-text-secondary: var(--secondary-text-color, #64748B);
+  --bento-text-secondary: var(--primary-text-color, #1E293B);
   --bento-text-muted: var(--disabled-text-color, #94A3B8);
   --bento-radius-xs: 6px;
   --bento-radius-sm: 10px;
@@ -4384,13 +4392,13 @@ ${headerTitle}
       </div>
       ${this._loading ? `<p role="status">${this._t.loading}</p>` : ''}
       ${readError ? `<p role="status">${_esc(readError)}</p>` : ''}
-      ${!model.rows.length && !model.unavailable && !this._loading ? `<p role="status">${pl ? 'Brak wpisów dla wybranego okresu i filtrów.' : 'No entries for the selected period and filters.'}</p>` : model.rows.length ?
+      ${!model.rows.length && !model.unavailable && !this._loading && !readError ? `<p role="status">${pl ? 'Brak wpisów dla wybranego okresu i filtrów.' : 'No entries for the selected period and filters.'}</p>` : model.rows.length ?
         `<table class="history-records" role="table"><caption>${pl ? 'Wyświetlone problemy' : 'Displayed problems'} (${model.unique})</caption><thead role="rowgroup"><tr role="row">${labels.map(label => `<th scope="col" role="columnheader">${label}</th>`).join('')}</tr></thead><tbody role="rowgroup">
-        ${model.rows.map(row => `<tr role="row" data-log-identity="${_esc(row.identity)}">${[levelLabel(row.level), row.domain, row.when ? rangeDate(Date.parse(row.when)) : '—', row.message, row.count ?? '—'].map((value, i) => `<td role="cell" data-label="${labels[i]}">${i === 3 && String(value ?? '').length > 320 ? `<span data-log-excerpt>${_esc(_logDigestExcerptP2(value))}</span><details data-log-disclosure-key="log-message-${_esc(row.identity)}"><summary>${pl ? 'Cały komunikat' : 'Full message'}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;user-select:text;-webkit-user-select:text">${_esc(value)}</pre></details>` : _esc(value)}${i === 2 && row.when ? `<details data-log-disclosure-key="log-time-${_esc(row.identity)}"><summary>${pl ? 'Dokładny czas' : 'Exact time'}</summary><p>${_esc(row.when)}</p></details>` : ''}</td>`).join('')}</tr>`).join('')}
+        ${model.rows.map(row => `<tr role="row" data-log-identity="${_esc(row.identity)}">${[levelLabel(row.level), row.domain, row.when ? rangeDate(Date.parse(row.when)) : '—', row.message, row.count ?? '—'].map((value, i) => `<td role="cell" data-label="${labels[i]}">${i === 3 && String(value ?? '').length > 320 ? `<span data-log-excerpt>${_esc(_logDigestExcerptP2(value))}</span><details data-log-disclosure-key="log-message-${_esc(row.identity)}"><summary>${pl ? 'Cały komunikat' : 'Full message'}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;user-select:text;-webkit-user-select:text">${_esc(value)}</pre></details>` : i === 1 ? _esc(value).replace(/\./g, '.<wbr>') : _esc(value)}${i === 2 && row.when ? `<details data-log-disclosure-key="log-time-${_esc(row.identity)}"><summary>${pl ? 'Dokładny czas' : 'Exact time'}</summary><p>${_esc(row.when)}</p></details>` : ''}</td>`).join('')}</tr>`).join('')}
         </tbody></table>` : ''}
       <p data-log-source-summary>${pl ? 'Źródło' : 'Source'}: ${_esc(sourceLabel(model.source))} · ${pl ? 'Wybrany okres' : 'Selected period'}: ${_esc(periodWord(model.period))} · ${model.unavailable ? (pl ? 'Dane niedostępne' : 'Data unavailable') : model.partial ? (pl ? 'Tylko bieżące liczniki, bez historii' : 'Current counters only, no history') : (pl ? 'Home Assistant przechowuje tylko ostatnie wpisy' : 'Home Assistant keeps only recent entries')}</p>
       ${model.occurrences == null && !model.unavailable ? `<p role="status">${pl ? 'Liczba wystąpień jest nieznana.' : 'The number of occurrences is unknown.'}</p>` : ''}
-      ${model.partial ? `<p role="status">${!this._logData || this._logData.unavailable ? (readError || (pl ? 'Dziennik jest niedostępny albo jeszcze niewczytany.' : 'The log is unavailable or not loaded yet.')) : (pl ? 'To tylko bieżące liczniki, a nie wpisy z całego wybranego okresu.' : 'These are current counters only, not entries from the whole selected period.')}</p>` : ''}
+      ${model.partial && !(readError && (!this._logData || this._logData.unavailable)) ? `<p role="status">${!this._logData || this._logData.unavailable ? (readError || (pl ? 'Dziennik jest niedostępny albo jeszcze niewczytany.' : 'The log is unavailable or not loaded yet.')) : (pl ? 'To tylko bieżące liczniki, a nie wpisy z całego wybranego okresu.' : 'These are current counters only, not entries from the whole selected period.')}</p>` : ''}
       ${model.undated?.length ? `<details data-log-disclosure-key="undated"><summary>${pl ? 'Nieznany czas · niewliczone do okresu' : 'Unknown time · not counted in the period'} (${model.undated.length})</summary><ul>${model.undated.slice(0,model.cap).map(row => `<li>${_esc(levelLabel(row.level))} · ${_esc(row.domain)} · ×${_esc(row.count ?? '—')}: <span>${_esc(_logDigestExcerptP2(row.message))}</span>${row.message.length > 320 ? `<details data-log-disclosure-key="undated-message-${_esc(row.identity)}"><summary>${pl ? 'Cały komunikat' : 'Full message'}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text">${_esc(row.message)}</pre></details>` : ''}</li>`).join('')}</ul>${model.undated.length>model.cap?`<p>${pl ? 'Pokazano' : 'Shown'} ${model.cap}/${model.undated.length}</p>`:''}</details>` : ''}
       <details data-log-disclosure-key="retained"><summary>${pl ? 'Skąd są te dane' : 'About this data'}</summary>
       <p class="log-filter-scope">${pl ? 'Filtry dotyczą tylko tej listy. Nie zmieniają podglądu emaila, wysyłki ani harmonogramów.' : 'Filters apply only to this list. They do not change the email preview, sends or schedules.'}</p>

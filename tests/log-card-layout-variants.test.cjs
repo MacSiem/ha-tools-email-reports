@@ -898,3 +898,45 @@ test('household: small card and window make no WebSocket or service call and sho
     assert.deepEqual(calls.services, [], `${label}: services`);
   }
 });
+
+for (const source of SOURCES) test(`${source}: alert reads and writes time out, recover and ignore late completions`, async t => {
+  const window = page(t, source), { hass } = makeHass({ logs: [] });
+  const first = mount(window, { type: 'custom:ha-log-email' }, hass);
+  const second = mount(window, { type: 'custom:ha-log-email' }, hass);
+  await settle(); first._fetchLogData = second._fetchLogData = () => {};
+  const timers = new Map(), originalSet = window.setTimeout, originalClear = window.clearTimeout;
+  let nextTimer = 0;
+  window.setTimeout = (fn, ms, ...args) => ms === 8000 ? (timers.set(++nextTimer, () => fn(...args)), nextTimer) : originalSet(fn, ms, ...args);
+  window.clearTimeout = id => { if (!timers.delete(id)) originalClear(id); };
+  const expire = () => { const entries = [...timers.values()]; timers.clear(); entries.forEach(fn => fn()); };
+  const now = Date.now() / 1000, error = { name: 'hang', message: ['error'], level: 'ERROR', timestamp: now, first_occurred: now };
+  let resolveRead;
+  hass.callWS = () => new Promise(resolve => { resolveRead = resolve; });
+  const read = first._pollForNewErrors(); await settle(); expire(); await Promise.race([read, new Promise((_, reject) => setTimeout(() => reject(Error('read never timed out')), 100))]);
+  assert.equal(first._alertPollInFlight, false);
+  resolveRead([error]); await settle(); assert.equal(first._pendingErrors.size, 0);
+  let rejectWrite; const calls = [];
+  hass.callWS = async () => [error];
+  hass.callService = (domain, service, data) => { calls.push(plain(data)); return calls.length === 1 ? new Promise((resolve, reject) => { rejectWrite = reject; }) : Promise.resolve(); };
+  const write = first._pollForNewErrors(); await settle();
+  await second._pollForNewErrors(); assert.equal(calls.length, 1, 'other card does not duplicate active call');
+  expire(); await write; assert.equal(first._alertPollInFlight, false);
+  await second._pollForNewErrors(); assert.equal(calls.length, 2, 'other card can retry after deadline');
+  assert.equal(calls[0].notification_id, calls[1].notification_id, 'retry replaces the same HA notification');
+  rejectWrite(Error('late rejection')); await settle(); await first._pollForNewErrors();
+  assert.equal(calls.length, 2, 'late completion and subsequent poll do not trigger another write');
+  assert.equal(timers.size, 0);
+});
+
+for (const source of SOURCES) test(`${source}: account change releases a stuck read without stale poll overwriting the new one`, async t => {
+  const window = page(t, source), { hass } = makeHass({ logs: [] });
+  const card = mount(window, { type: 'custom:ha-log-email' }, hass); await settle();
+  card._ensureInitialLogData = () => {}; card._fetchLogData = () => {};
+  let oldResolve, newResolve, count = 0;
+  hass.callWS = () => new Promise(resolve => { if (++count === 1) oldResolve = resolve; else newResolve = resolve; });
+  const old = card._pollForNewErrors(); await settle();
+  hass.user = { id: 'new-user', is_admin: true }; card.hass = hass;
+  const current = card._pollForNewErrors(); await settle(); assert.ok(newResolve, 'new context starts immediately');
+  oldResolve([]); await old; assert.equal(card._alertPollInFlight, true, 'old finally does not release current poll');
+  newResolve([]); await current; assert.equal(card._alertPollInFlight, false);
+});

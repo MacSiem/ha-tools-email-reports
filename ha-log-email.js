@@ -2414,6 +2414,8 @@ class HALogEmail extends HTMLElement {
       this._selectedLogSourceLabel = null;
       this._invalidateEmailResults();
       this._dataEpoch++;
+      this._alertPollInFlight = false;
+      this._alertPollToken = null;
       this._logReadToken++;
       this._initialLogSettled = false;
       this._loading = false;
@@ -3025,8 +3027,19 @@ class HALogEmail extends HTMLElement {
       Object.keys(context).every(key => context[key] === this._captureLogContext(this._hass)[key]);
     if (!this.isConnected || !context.admin || !context.online || this._alertPollInFlight) return;
     this._alertPollInFlight = true;
+    const token = this._alertPollToken = {};
+    // Bound both reads and writes; Promise.race observes any late rejection as well.
+    const bounded = async operation => {
+      let timer;
+      try {
+        return await Promise.race([
+          Promise.resolve().then(operation),
+          new Promise((_, reject) => { timer = setTimeout(() => reject({ code: 'request_timeout' }), 8000); })
+        ]);
+      } finally { clearTimeout(timer); }
+    };
     try {
-      const logs = await hass.callWS({ type: 'system_log/list' });
+      const logs = await bounded(() => hass.callWS({ type: 'system_log/list' }));
       if (!current()) return;
       if (!Array.isArray(logs)) return;
       const now = Date.now();
@@ -3058,11 +3071,11 @@ class HALogEmail extends HTMLElement {
           if (!logNotifiedIds.has(notificationId)) {
             logNotificationsInFlight.add(notificationId);
             try {
-              await hass.callService('persistent_notification', 'create', {
+              await bounded(() => hass.callService('persistent_notification', 'create', {
                 title: this._t.newErrorsNotif(1),
                 message: `**${error.name || 'unknown'}**: ${(Array.isArray(error.message) ? error.message[0] : String(error.message || '')).substring(0, 150)}`,
                 notification_id: notificationId
-              });
+              }));
               logNotifiedIds.add(notificationId);
               if (logNotifiedIds.size > 200) logNotifiedIds.delete(logNotifiedIds.values().next().value);
             } catch(notifErr) {
@@ -3086,7 +3099,7 @@ class HALogEmail extends HTMLElement {
     } catch(e) {
       console.warn('[ha-log-email] Polling error:', e);
     } finally {
-      this._alertPollInFlight = false;
+      if (this._alertPollToken === token) { this._alertPollInFlight = false; this._alertPollToken = null; }
     }
   }
 
@@ -4429,6 +4442,8 @@ ${headerTitle}
     _disconnectLogRecords(this);
     this._logRecordWidths?.clear();
     this._dataEpoch++;
+    this._alertPollInFlight = false;
+    this._alertPollToken = null;
     this._logReadToken++;
     this._initialLogSettled = false;
     this._loading = false;

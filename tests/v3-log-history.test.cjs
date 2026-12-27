@@ -301,7 +301,7 @@ test('retained coverage is concise while full count semantics stay in a collapse
 test('missing retained data warning is visible outside collapsed explanatory text',async()=>{
  const f=fixture();try{
   f.hass.callWS=async()=>{throw Error('offline')};await f.card._fetchLogData();f.card.setActiveTab('overview');
-  const section=f.card.shadowRoot.querySelector('.retained-logs');const warning=[...section.querySelectorAll('p')].find(x=>/The log is unavailable or not loaded yet/.test(x.textContent));assert.ok(warning);assert.equal(warning.closest('details'),null);
+  const section=f.card.shadowRoot.querySelector('.retained-logs');const warning=[...section.querySelectorAll('p')].find(x=>/The log could not be read/.test(x.textContent));assert.ok(warning);assert.equal(warning.closest('details'),null);
  }finally{f.close()}
 });
 

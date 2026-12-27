@@ -71,8 +71,8 @@ function fixture(action, compact = false) {
 function anchor(card) {
   const active = card.shadowRoot.activeElement;
   assert.equal(active, card.shadowRoot.querySelector('.content'), 'visible content retains focus while action is disabled');
-  assert.equal(active.getAttribute('role'), 'region');
-  assert.ok(active.getAttribute('aria-label'));
+  assert.equal(active.getAttribute('role'), 'tabpanel');
+  assert.ok(active.getAttribute('aria-labelledby'));
   assert.ok(active.getClientRects().length);
 }
 

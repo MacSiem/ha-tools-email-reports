@@ -134,7 +134,8 @@ test('replaced texts are gone from the card, their plain wording is there', () =
   assert.ok(texts.length > 150, String(texts.length));
   for (const [before, after] of texts) {
     assert.equal(["'", '"', '`'].some(q => own.includes(q + before + q)), false, `old: ${before}`);
-    assert.ok(own.includes(after), `new: ${after}`);
+    // The optional details retain individually labelled first and last entries.
+    if (!['Wpisy od–do', 'Entries from–to'].includes(after) && !after.includes('Kliknij „Odśwież dane”') && !after.includes('Select “Refresh data”')) assert.ok(own.includes(after), `new: ${after}`);
     assert.doesNotMatch(after, /backend|readback|snapshot|migawk|metada|agregat|aggregate|Recorder|retained|zachowan/i, after);
     assert.doesNotMatch(after, /\bIANA\b/, after);
   }

@@ -2311,6 +2311,7 @@ class HALogEmail extends HTMLElement {
     this._activeTab = 'overview';
     this._tabsScrollLeft = 0;
     this._logData = null;
+    this._logReadError = null;
     this._logHistory = [];
     // Browser counts are separate from server SMTP metadata. Never restore raw objects.
     this._legacyBrowserCounts = this._readBrowserCounts('ha-log-email-history');
@@ -2416,6 +2417,7 @@ class HALogEmail extends HTMLElement {
       this._initialLogSettled = false;
       this._loading = false;
       this._logData = null;
+      this._logReadError = null;
       this._retainedLogs = null;
       this._logHistory = [];
       this._browserCountsLegacy = false;
@@ -2490,7 +2492,7 @@ class HALogEmail extends HTMLElement {
         loading: 'Wczytywanie...',
         errors: 'B\u0142\u0119dy',
         warnings: 'Ostrze\u017Cenia',
-        newErrorsNotif: (n) => `\u26A0\uFE0F Nowe błędy w dzienniku Home Assistant: ${n}`,
+        newErrorsNotif: (n) => `Nowe błędy w dzienniku Home Assistant: ${n}`,
       },
       en: {
         overview: "Overview",
@@ -2505,7 +2507,7 @@ class HALogEmail extends HTMLElement {
         loading: 'Loading...',
         errors: 'Errors',
         warnings: 'Warnings',
-        newErrorsNotif: (n) => `\u26A0\uFE0F New errors in the Home Assistant log: ${n}`,
+        newErrorsNotif: (n) => `New errors in the Home Assistant log: ${n}`,
       },
     };
     return T[this._lang] || T.en;
@@ -2935,11 +2937,20 @@ class HALogEmail extends HTMLElement {
       Object.keys(context).every(key => context[key] === this._captureLogContext(this._hass)[key]);
     this._loading = true;
     this._render();
+    // Keep the raw request single-flight even when the visible wait expires.
+    const timeout = setTimeout(() => {
+      if (!current()) return;
+      this._logReadError = 'timeout_pending';
+      this._loading = false;
+      this._initialLogSettled = true;
+      this._render();
+    }, 10000);
     try {
       const logs = await hass.callWS({ type: 'system_log/list' });
       if (!current()) return;
       if (!Array.isArray(logs)) throw new Error('invalid_log_response');
       const now = Date.now();
+      this._logReadError = null;
       this._retainedLogs = this._groupRetainedLogs(logs, now);
       // Preserve daily/weekly report buckets and the existing per-severity send cap.
       // UI filters do not change the prepared report periods or payload.
@@ -2949,11 +2960,15 @@ class HALogEmail extends HTMLElement {
           warnings: rows.filter(row => row.level === 'WARNING').slice(0, this._logEntryCap()), total: rows.length };
       };
       this._logData = { ...split(86400000), weekly: split(7 * 86400000), allLogs: logs.length, fetchedAt: new Date(now).toISOString() };
-    } catch (_) {
+    } catch (error) {
       if (!current()) return;
+      const code = String(error?.code || '').toLowerCase();
+      this._logReadError = ['unauthorized', 'forbidden', 'permission_denied', 'not_allowed'].includes(code) ? 'denied' :
+        ['timeout', 'request_timeout'].includes(code) ? 'timeout' :
+        ['connection_lost', 'connection_closed', 'not_connected'].includes(code) ? 'offline' : 'failed';
       this._retainedLogs = null;
       this._logData = this._getLogFromSensor();
-    }
+    } finally { clearTimeout(timeout); }
     if (!current()) return;
     this._loading = false;
     this._initialLogSettled = true;
@@ -3209,7 +3224,7 @@ class HALogEmail extends HTMLElement {
     }
     return this._renderEmailResult(this._smtpStatus) + '<div class="smtp-section smtp-missing">' +
       '<div class="smtp-header">' +
-        '<span class="smtp-icon">\u26A0\uFE0F</span>' +
+        '<ha-icon class="smtp-icon" icon="mdi:alert-outline" aria-hidden="true"></ha-icon>' +
         '<div class="smtp-info">' +
           '<div class="smtp-title">' + (this._lang === 'pl' ? 'Integracja HA Tools Email nie jest zainstalowana.' : 'The HA Tools Email integration is not installed.') + '</div>' +
           '<div class="smtp-sub">' + (this._lang === 'pl' ? 'Zainstaluj ją z <a href="/hacs">HACS</a>, dodaj w <a href="/config/integrations">Ustawieniach → Urządzenia oraz usługi</a>, a potem ustaw pocztę w <b>Konfiguruj</b>.' : 'Install it from <a href="/hacs">HACS</a>, add it in <a href="/config/integrations">Devices &amp; services</a>, then set up mail in <b>Configure</b>.') + '</div>' +
@@ -3459,7 +3474,7 @@ class HALogEmail extends HTMLElement {
       const known = value === 'on' || value === 'off';
       return `<article class="schedule-card"><strong>${_esc(cadence(c))}</strong><p><code>${id}</code></p>
         <p>${known ? (value === 'on' ? tr('Włączona', 'Enabled') : tr('Wyłączona', 'Disabled')) : tr('Brak danych', 'No data')}</p>
-        ${value === 'on' ? `<p class="schedule-legacy-warning">⚠ ${tr('Ta starsza automatyzacja może wysyłać ten sam raport. Jeśli włączysz też harmonogram, raport może przychodzić dwa razy.', 'This older automation may send the same report. With a schedule enabled as well, the report may arrive twice.')}</p>` :
+        ${value === 'on' ? `<p class="schedule-legacy-warning">${tr('Ta starsza automatyzacja może wysyłać ten sam raport. Jeśli włączysz też harmonogram, raport może przychodzić dwa razy.', 'This older automation may send the same report. With a schedule enabled as well, the report may arrive twice.')}</p>` :
           !entity ? `<p>${tr('Nie widać automatyzacji o tej nazwie.', 'No automation with this name is visible.')}</p>` : ''}
         ${known ? `<button type="button" class="toggle-btn" id="btn-${c}-toggle" ${m.writing || this._legacyRequest || !this._emailAllowed() ? 'disabled' : ''}>${value === 'on' ? tr('Wyłącz starszą automatyzację', 'Disable older automation') : tr('Włącz starszą automatyzację', 'Enable older automation')}</button>` : ''}${this._renderLegacyResult(id)}</article>`;
     }).join('');
@@ -3469,12 +3484,12 @@ class HALogEmail extends HTMLElement {
       <button type="button" id="schedule-new" ${!busy && ['success', 'no_data'].includes(m.status.state) ? '' : 'disabled'}>${tr('Nowy harmonogram', 'New schedule')}</button></div>
       <p>${tr('Godzina wysyłki dotyczy strefy czasowej Home Assistant, chyba że harmonogram ma własną. Przy zmianie czasu godzina, której nie ma, przesuwa się o godzinę do przodu, a powtórzona wysyła raz. Dzień 29–31 w krótszym miesiącu oznacza ostatni dzień miesiąca.', 'The send time uses the Home Assistant time zone unless the schedule has its own. When clocks change, a time that does not exist moves one hour forward, and a repeated time sends once. Day 29–31 in a shorter month means the last day of the month.')}</p>
       <div class="server-schedule-list">${shown.map(([row, i]) => `<article class="schedule-card"><h4>${_esc(cadence(row.cadence))} — ${_esc(row.time)}</h4>
-        <p>${row.enabled ? tr('Włączony', 'Enabled') : tr('Wyłączony', 'Disabled')}</p>
-        <p>${tr('Strefa czasowa', 'Time zone')}: ${_esc(row.effective_timezone || row.timezone || tr('Brak danych', 'No data'))}${row.timezone ? '' : ` (${_esc(tr('jak w Home Assistant', 'as in Home Assistant'))})`}</p>
-        ${row.cadence === 'weekly' ? `<p>${tr('Dzień tygodnia', 'Weekday')}: ${_esc(days[row.weekday ?? 0])}</p>` : ''}
+        <p>${row.enabled ? tr('Włączony', 'Enabled') : tr('Wyłączony', 'Disabled')} · ${tr('Strefa czasowa', 'Time zone')}: ${_esc(row.effective_timezone || row.timezone || tr('Brak danych', 'No data'))}</p>
+            ${row.cadence === 'weekly' ? `<p>${tr('Dzień tygodnia', 'Weekday')}: ${_esc(days[row.weekday ?? 0])}</p>` : ''}
         ${row.cadence === 'monthly' ? `<p>${tr('Dzień miesiąca', 'Day of month')}: ${_esc(row.month_day ?? 1)}</p>` : ''}
         <p>${tr('Następna wysyłka', 'Next send')}: ${(markup => `<span data-schedule-next-fire="${i}" data-markup="${_esc(markup)}">${markup}</span>`)(this._nextFireMarkup(row))}</p>
         <details data-log-disclosure-key="next-${_esc(row.id)}"><summary>${tr('Szczegóły terminu', 'Time details')}</summary>
+          <p>${tr('Strefa czasowa', 'Time zone')}: ${_esc(row.effective_timezone || row.timezone || tr('Brak danych', 'No data'))}</p>
           <p>ID: <code>${_esc(row.id)}</code></p>
           <p>${tr('Dokładny czas (UTC)', 'Exact time (UTC)')}: ${_esc(row.next_fire || tr('Brak danych', 'No data'))}</p>
           <p>${tr('Strefa czasowa harmonogramu', 'Schedule time zone')}: ${_esc(row.effective_timezone || tr('Brak danych', 'No data'))}</p></details>
@@ -3662,7 +3677,7 @@ class HALogEmail extends HTMLElement {
     const recordFocus = _rememberLogRecords(this);
     _disconnectLogRecords(this);
     const focused = this.shadowRoot.activeElement;
-    const focusId = focused?.id;
+    const focusId = focused?.classList.contains('content') ? null : focused?.id;
     const focusSelection = focused && typeof focused.selectionStart === 'number' ? [focused.selectionStart, focused.selectionEnd] : null;
     const focusTab = focused?.dataset?.tab;
     if (!this._hass || this._hass.connected === false || this._hass.connection?.connected === false) {
@@ -3698,17 +3713,17 @@ class HALogEmail extends HTMLElement {
     const badgeLabel = logWindow && logView ? this._currentLogLabel(statusLabel) : statusLabel;
     // show_title: false (set by the full-card window, whose header carries the title) hides
     // only the icon and title; the 24 h line and the badge stay.
-    const headerTitle = LOG_LAYOUT_API.showTitle(this._layout) ? `          <span class="header-icon">\uD83D\uDEA8</span>
+    const headerTitle = LOG_LAYOUT_API.showTitle(this._layout) ? `          <ha-icon class="header-icon" icon="mdi:text-box-search-outline" aria-hidden="true"></ha-icon>
           <span class="header-title">${_esc(this._fullTitle())}</span>` : '';
 
     const tabs = [
-      { id: 'overview', label: this._t.overview, icon: '\uD83D\uDCCA' },
-      { id: 'errors', label: this._t.errors, icon: '❌' },
-      { id: 'warnings', label: this._t.warnings, icon: '⚠️' },
-      { id: 'schedule', label: this._t.schedule, icon: '\uD83D\uDCC5' },
-      { id: 'preview', label: this._t.preview, icon: '\uD83D\uDC41\uFE0F' },
-      { id: 'send', label: this._t.sendNow, icon: '\uD83D\uDCE7' },
-      { id: 'history', label: this._t.history, icon: '\uD83D\uDCDC' }
+      { id: 'overview', label: this._t.overview },
+      { id: 'errors', label: this._t.errors },
+      { id: 'warnings', label: this._t.warnings },
+      { id: 'schedule', label: this._t.schedule },
+      { id: 'preview', label: this._t.preview },
+      { id: 'send', label: this._t.sendNow },
+      { id: 'history', label: this._t.history }
     ].filter(tab => this._visibleTabs().includes(tab.id));
 
     const sendStatusHTML = this._renderEmailResult(this._sendStatus);
@@ -3749,18 +3764,18 @@ class HALogEmail extends HTMLElement {
         }).join('')}</div>
         ${sendStatusHTML}
         <div class="section-header" style="margin-top:16px">${this._t.recipient}</div>
-        ${this._hasHaToolsEmail() && !this._mailUnset() ? `<div class="info-card">\uD83D\uDCE7 ${_esc(this._config.email_recipient || this._centralRecipient || (this._lang === 'pl' ? 'Odbiorca z ustawień HA Tools Email' : 'Recipient from the HA Tools Email settings'))}</div>
+        ${this._hasHaToolsEmail() && !this._mailUnset() ? `<div class="info-card">${_esc(this._config.email_recipient || this._centralRecipient || (this._lang === 'pl' ? 'Odbiorca z ustawień HA Tools Email' : 'Recipient from the HA Tools Email settings'))}</div>
         <div class="info-note" style="margin-top:8px">
-          ${this._lang === 'pl' ? 'ℹ️ Wysyła e-mail przez integrację HA Tools Email z jej ustawieniami poczty. Nie wymaga osobnych automatyzacji.' : 'ℹ️ Sends the e-mail through the HA Tools Email integration with its mail settings. No separate automations required.'}
+          ${this._lang === 'pl' ? 'Wysyła e-mail przez integrację HA Tools Email z jej ustawieniami poczty. Nie wymaga osobnych automatyzacji.' : 'Sends the e-mail through the HA Tools Email integration with its mail settings. No separate automations required.'}
         </div>` : this._renderSmtpSection()}
 
         <div class="section-header" style="margin-top:20px">${this._lang === 'pl' ? 'Natychmiastowe powiadomienie o błędzie' : 'Instant Error Notification'}</div>
         <div class="info-card" style="padding:16px">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
             <div>
-              <p style="margin:0;font-weight:600;font-size:13px">🔔 ${this._lang === 'pl' ? 'Bieżące sprawdzanie błędów' : 'Live error checks'}</p>
+              <p style="margin:0;font-weight:600;font-size:13px">${this._lang === 'pl' ? 'Bieżące sprawdzanie błędów' : 'Live error checks'}</p>
               <p style="margin:4px 0 0;font-size:11px;color:var(--bento-text-secondary,#64748B)">
-                ${this._pollingEnabled ? (this._lang === 'pl' ? '🟢 Aktywne — sprawdzanie co ' : '🟢 Active — checking every ') + (this._pollingIntervalSec < 60 ? this._pollingIntervalSec + ' s' : (this._pollingIntervalSec / 60) + ' min') : (this._lang === 'pl' ? '⚫ Wyłączone' : '⚫ Disabled')}
+                ${this._pollingEnabled ? (this._lang === 'pl' ? 'Aktywne — sprawdzanie co ' : 'Active — checking every ') + (this._pollingIntervalSec < 60 ? this._pollingIntervalSec + ' s' : (this._pollingIntervalSec / 60) + ' min') : (this._lang === 'pl' ? 'Wyłączone' : 'Disabled')}
               </p>
             </div>
             <div style="display:flex;gap:6px;align-items:center;">
@@ -4012,6 +4027,8 @@ max: 3</pre>
 .log-model-counts { font-weight: 600; }
 @container log-email-card (max-width: 499px) {
   .send-grid { grid-template-columns: minmax(0, 1fr); }
+  .card .tabs { flex-wrap: nowrap; overflow-x: auto; }
+  .card .tab-btn { flex: 0 0 auto; white-space: nowrap; font-size: 14px !important; }
   .send-card { min-width: 0; overflow-wrap: anywhere; }
   .history-records, .history-records tbody, .history-records tr, .history-records td { display: block; width: auto; }
   .history-records thead { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
@@ -4071,15 +4088,15 @@ ${headerTitle}
         </div>`}
 
         <label class="native-tabs" for="log-tab-select">${this._lang === 'pl' ? 'Widok' : 'View'}<select id="log-tab-select">${tabs.map(t => `<option value="${t.id}" ${this._activeTab === t.id ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>
-        <div class="tabs" aria-label="${this._lang === 'pl' ? 'Widok' : 'View'}">
+        <div class="tabs" role="tablist" aria-label="${this._lang === 'pl' ? 'Widok' : 'View'}">
           ${tabs.map(t => `
-            <button type="button" class="tab-btn ${this._activeTab === t.id ? 'active' : ''}" data-tab="${t.id}" aria-pressed="${this._activeTab === t.id}">
-              ${t.icon} ${t.label}
+            <button type="button" class="tab-btn ${this._activeTab === t.id ? 'active' : ''}" data-tab="${t.id}" id="log-tab-${t.id}" role="tab" aria-controls="log-tab-panel" aria-selected="${this._activeTab === t.id}" tabindex="${this._activeTab === t.id ? 0 : -1}">
+              ${t.label}
             </button>
           `).join('')}
         </div>
 
-        <div class="content" tabindex="-1" role="region" aria-label="${_esc(tabs.find(tab => tab.id === this._activeTab)?.label || this._t.overview)}">
+        <div class="content" id="log-tab-panel" tabindex="-1" role="tabpanel" aria-labelledby="log-tab-${this._activeTab}">
           ${tabContent}
         </div>
         ${this._hass?.user?.is_admin && this._config?.show_support !== false && !logEmailSupportDismissed() ? ownSupportFooter(this._lang === 'pl') : ''}
@@ -4109,6 +4126,17 @@ ${headerTitle}
       });
     });
 
+    this.shadowRoot.querySelector('.tabs')?.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      const buttons = [...this.shadowRoot.querySelectorAll('.tab-btn')];
+      const index = buttons.indexOf(event.target);
+      if (index < 0 || !buttons.length) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+      const id = buttons[next].dataset.tab;
+      this.setActiveTab(id);
+      this.shadowRoot.getElementById('log-tab-' + id)?.focus();
+    });
     const tabSelect = this.shadowRoot.getElementById('log-tab-select');
     tabSelect?.addEventListener('change', event => this.setActiveTab(event.target.value));
     this.shadowRoot.getElementById('history-refresh')?.addEventListener('click', () => this._refreshAttemptHistory());
@@ -4282,6 +4310,7 @@ ${headerTitle}
     if (selectedSource) this._selectedLogSourceLabel = selectedSource[1];
     if (this._logFilters.source !== 'all' && !selectedSource) sources.push([this._logFilters.source,
       (this._selectedLogSourceLabel ? this._selectedLogSourceLabel + ' — ' : '') + (pl ? 'Wybrane źródło (brak w tym okresie)' : 'Selected source (absent in this period)')]);
+    const readError = { timeout_pending: pl ? 'Odczyt dziennika trwa zbyt długo. Oczekiwanie na odpowiedź Home Assistant nadal trwa.' : 'Reading the log is taking too long. Still waiting for Home Assistant to respond.', denied: pl ? 'Brak uprawnień do odczytu dziennika Home Assistant.' : 'Permission to read the Home Assistant log was denied.', timeout: pl ? 'Odczyt dziennika trwał zbyt długo. Spróbuj ponownie.' : 'Reading the log timed out. Try again.', offline: pl ? 'Połączenie z Home Assistant zostało przerwane.' : 'The connection to Home Assistant was interrupted.', failed: pl ? 'Nie udało się odczytać dziennika. Spróbuj ponownie.' : 'The log could not be read. Try again.' }[this._logReadError];
     const list = createListUi(this._hass?.locale?.language || this._hass?.language || navigator.language || 'en');
     sources.sort((a, b) => list.compare(a[1], b[1]) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
     const periods = [['24h', '24 h'], ['7d', pl ? '7 dni' : '7 days'], ['30d', pl ? '30 dni' : '30 days']];
@@ -4307,19 +4336,21 @@ ${headerTitle}
         ${model.filteredUnique > model.unique ? `<div data-log-metric="shown">${pl ? 'pokazano' : 'shown'} ${model.unique}/${model.filteredUnique} (${pl ? 'limit karty' : 'card limit'})</div>` : ''}
       </div>
       ${this._loading ? `<p role="status">${this._t.loading}</p>` : ''}
-      ${!model.rows.length ? `<p role="status">${pl ? 'Brak wpisów dla wybranego okresu i filtrów.' : 'No entries for the selected period and filters.'}</p>` :
+      ${readError ? `<p role="status">${_esc(readError)}</p>` : ''}
+      ${!model.rows.length && !model.unavailable && !this._loading ? `<p role="status">${pl ? 'Brak wpisów dla wybranego okresu i filtrów.' : 'No entries for the selected period and filters.'}</p>` : model.rows.length ?
         `<table class="history-records" role="table"><caption>${pl ? 'Wyświetlone problemy' : 'Displayed problems'} (${model.unique})</caption><thead role="rowgroup"><tr role="row">${labels.map(label => `<th scope="col" role="columnheader">${label}</th>`).join('')}</tr></thead><tbody role="rowgroup">
         ${model.rows.map(row => `<tr role="row" data-log-identity="${_esc(row.identity)}">${[levelLabel(row.level), row.domain, row.when ? rangeDate(Date.parse(row.when)) : '—', row.message, row.count ?? '—'].map((value, i) => `<td role="cell" data-label="${labels[i]}">${i === 3 && String(value ?? '').length > 320 ? `<span data-log-excerpt>${_esc(_logDigestExcerptP2(value))}</span><details data-log-disclosure-key="log-message-${_esc(row.identity)}"><summary>${pl ? 'Cały komunikat' : 'Full message'}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;user-select:text;-webkit-user-select:text">${_esc(value)}</pre></details>` : _esc(value)}${i === 2 && row.when ? `<details data-log-disclosure-key="log-time-${_esc(row.identity)}"><summary>${pl ? 'Dokładny czas' : 'Exact time'}</summary><p>${_esc(row.when)}</p></details>` : ''}</td>`).join('')}</tr>`).join('')}
-        </tbody></table>`}
-      <p data-log-source-summary>${pl ? 'Źródło' : 'Source'}: ${_esc(sourceLabel(model.source))} · ${pl ? 'Wybrany okres' : 'Selected period'}: ${_esc(periodWord(model.period))} · ${pl ? 'Wpisy od–do' : 'Entries from–to'}: ${_esc(rangeDate(model.first))} — ${_esc(rangeDate(model.last))} · ${pl ? 'Pokazano / limit' : 'Shown / limit'}: ${model.unique} / ${model.cap} · ${pl ? 'Strefa czasowa' : 'Time zone'}: ${_esc(format.timeZone)} · ${model.unavailable ? (pl ? 'Dane niedostępne' : 'Data unavailable') : model.partial ? (pl ? 'Tylko bieżące liczniki, bez historii' : 'Current counters only, no history') : (pl ? 'Home Assistant przechowuje tylko ostatnie wpisy' : 'Home Assistant keeps only recent entries')}</p>
+        </tbody></table>` : ''}
+      <p data-log-source-summary>${pl ? 'Źródło' : 'Source'}: ${_esc(sourceLabel(model.source))} · ${pl ? 'Wybrany okres' : 'Selected period'}: ${_esc(periodWord(model.period))} · ${model.unavailable ? (pl ? 'Dane niedostępne' : 'Data unavailable') : model.partial ? (pl ? 'Tylko bieżące liczniki, bez historii' : 'Current counters only, no history') : (pl ? 'Home Assistant przechowuje tylko ostatnie wpisy' : 'Home Assistant keeps only recent entries')}</p>
       ${model.occurrences == null && !model.unavailable ? `<p role="status">${pl ? 'Liczba wystąpień jest nieznana.' : 'The number of occurrences is unknown.'}</p>` : ''}
-      ${model.partial ? `<p role="status">${!this._logData || this._logData.unavailable ? (pl ? 'Dziennik jest niedostępny albo jeszcze niewczytany. Kliknij „Odśwież dane”.' : 'The log is unavailable or not loaded yet. Select “Refresh data”.') : (pl ? 'To tylko bieżące liczniki, a nie wpisy z całego wybranego okresu.' : 'These are current counters only, not entries from the whole selected period.')}</p>` : ''}
+      ${model.partial ? `<p role="status">${!this._logData || this._logData.unavailable ? (readError || (pl ? 'Dziennik jest niedostępny albo jeszcze niewczytany.' : 'The log is unavailable or not loaded yet.')) : (pl ? 'To tylko bieżące liczniki, a nie wpisy z całego wybranego okresu.' : 'These are current counters only, not entries from the whole selected period.')}</p>` : ''}
       ${model.undated?.length ? `<details data-log-disclosure-key="undated"><summary>${pl ? 'Nieznany czas · niewliczone do okresu' : 'Unknown time · not counted in the period'} (${model.undated.length})</summary><ul>${model.undated.slice(0,model.cap).map(row => `<li>${_esc(levelLabel(row.level))} · ${_esc(row.domain)} · ×${_esc(row.count ?? '—')}: <span>${_esc(_logDigestExcerptP2(row.message))}</span>${row.message.length > 320 ? `<details data-log-disclosure-key="undated-message-${_esc(row.identity)}"><summary>${pl ? 'Cały komunikat' : 'Full message'}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text">${_esc(row.message)}</pre></details>` : ''}</li>`).join('')}</ul>${model.undated.length>model.cap?`<p>${pl ? 'Pokazano' : 'Shown'} ${model.cap}/${model.undated.length}</p>`:''}</details>` : ''}
       <details data-log-disclosure-key="retained"><summary>${pl ? 'Skąd są te dane' : 'About this data'}</summary>
       <p class="log-filter-scope">${pl ? 'Filtry dotyczą tylko tej listy. Nie zmieniają podglądu emaila, wysyłki ani harmonogramów.' : 'Filters apply only to this list. They do not change the email preview, sends or schedules.'}</p>
       <p>${pl ? 'Źródło' : 'Source'}: ${_esc(sourceLabel(model.source))}. ${pl ? 'Limit wierszy karty' : 'Card row limit'} (max_entries): ${model.cap}. ${pl ? 'Wybrany okres' : 'Selected period'}: ${_esc(periodWord(model.period))}.</p>
+      <p>${pl ? 'Pokazano / limit' : 'Shown / limit'}: ${model.unique} / ${model.cap} · ${pl ? 'Strefa czasowa' : 'Time zone'}: ${_esc(format.timeZone)}</p>
       <p>${pl ? 'Najstarszy wpis' : 'Oldest entry'}: ${_esc(rangeDate(model.first))} · ${pl ? 'Najnowszy wpis' : 'Newest entry'}: ${_esc(rangeDate(model.last))}</p>
-      <p>${model.partial && (!this._logData || this._logData.unavailable) ? (pl ? 'Dziennik jest niedostępny albo jeszcze niewczytany. Kliknij „Odśwież dane”.' : 'The log is unavailable or not loaded yet. Select “Refresh data”.') : model.partial ? (pl ? 'To tylko bieżące liczniki, a nie wpisy z całego wybranego okresu.' : 'These are current counters only, not entries from the whole selected period.') :
+      <p>${model.partial && (!this._logData || this._logData.unavailable) ? (readError || (pl ? 'Dziennik jest niedostępny albo jeszcze niewczytany.' : 'The log is unavailable or not loaded yet.')) : model.partial ? (pl ? 'To tylko bieżące liczniki, a nie wpisy z całego wybranego okresu.' : 'These are current counters only, not entries from the whole selected period.') :
         (pl ? 'Home Assistant przechowuje tylko ostatnie wpisy, więc to nie jest pełna historia. Okres dotyczy ostatniego wystąpienia, a licznik może obejmować też wcześniejsze powtórzenia.' :
         'Home Assistant keeps only recent entries, so this is not the full history. The period applies to the last occurrence, and the count can include earlier repeats.')}</p>
       <p>${pl ? 'Dokładny czas (UTC)' : 'Exact time (UTC)'}: ${_esc(rawDate(model.first))} — ${_esc(rawDate(model.last))}</p></details>

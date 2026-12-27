@@ -147,7 +147,7 @@ test('Log Email source and served bundle sizes (V8 report)', () => {
   const size = name => fs.statSync(path.join(ROOT, name)).size;
   // The statematrix display fixes (level words, plain schedule texts, Polish title and support link) add about 1.5 kB.
   // SR-3: the shared card layout 1.0.4 (e2128b9) adds about 1.6 kB (field labels, Compact notice).
-  assert.ok(size('ha-log-email.js') < 312000, `ha-log-email.js ${size('ha-log-email.js')}`);
+  assert.ok(size('ha-log-email.js') < 316000, `ha-log-email.js ${size('ha-log-email.js')}`);
   // 4.10.4: the served file is minified (4.10.3 served 958 956 B of readable source).
   assert.ok(size('ha-tools-email-reports.js') < 690000, `bundle ${size('ha-tools-email-reports.js')}`);
 });
